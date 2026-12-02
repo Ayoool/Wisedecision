@@ -1217,21 +1217,14 @@
                 <div id="inv-unit-preview" style="font-size: 11px; color: #475569; font-style: italic;">Preview: 1 Pack = [pieces] Pieces</div>
             </div>
 
-            <div style="background:#eff6ff; border:1px solid #bfdbfe; border-radius:10px; padding:10px; margin-bottom:12px;">
-                <div style="display:flex; align-items:center; gap:8px;">
-                    <input type="checkbox" id="inv-sold-by-weight" onchange="toggleSoldByWeightMode()" style="width:16px; height:16px; margin:0;">
-                    <label for="inv-sold-by-weight" style="margin:0; font-size:12px; font-weight:bold; color:#1e40af; cursor:pointer;">⚖️ This product is sold loose by weight — e.g. rice, sugar, flour from a scale</label>
-                </div>
-                <div id="inv-weight-unit-group" style="display:none; margin-top:8px;">
-                    <label style="display:block; font-size:11px; font-weight:bold; color:#1e40af; margin-bottom:4px;">Weight Unit</label>
-                    <select id="inv-weight-unit" onchange="toggleSoldByWeightMode()" style="padding:6px 10px; border-radius:6px; border:1px solid #bfdbfe; font-size:13px; width:100%; margin-bottom:8px;">
-                        <option value="Kg">Kilograms (Kg) — e.g. rice, beans, sugar</option>
-                        <option value="g">Grams (g) — e.g. spices, small quantities</option>
-                    </select>
-
-                    <label id="inv-weight-per-bag-label" style="display:block; font-size:11px; font-weight:bold; color:#1e40af; margin-bottom:4px;">Total Weight per Bag/Sack (optional, e.g. 50)</label>
-                    <input type="number" id="inv-weight-per-bag" min="0" step="0.01" placeholder="e.g. 50" oninput="recalcBagPricePreview()" style="padding:6px 10px; border-radius:6px; border:1px solid #bfdbfe; font-size:13px; width:100%;">
-                    <div id="inv-bag-price-preview" style="font-size:11px; color:#1e40af; margin-top:6px;">Fill in Weight per Bag and Retail Price to see the price per bag here.</div>
+            <!-- weight option removed (hidden stub keeps script.js safe) -->
+            <div style="display:none;">
+                <input type="checkbox" id="inv-sold-by-weight">
+                <div id="inv-weight-unit-group">
+                    <select id="inv-weight-unit"><option value="Kg">Kg</option></select>
+                    <label id="inv-weight-per-bag-label"></label>
+                    <input type="number" id="inv-weight-per-bag">
+                    <div id="inv-bag-price-preview"></div>
                 </div>
             </div>
 
