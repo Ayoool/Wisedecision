@@ -2,7 +2,7 @@
 // Files are fetched from the network first (so you always get your latest deploy while
 // online) and only fall back to the saved copy when the network is down or very slow.
 
-const CACHE = 'wd-shell-v203'; // Bumped to add idle-logout-patch.js
+const CACHE = 'wd-shell-v205'; // Bumped to add idle-logout-patch.js
 const PRECACHE = [
     './app.html',
     './verify.html',
