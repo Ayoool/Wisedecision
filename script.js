@@ -151,7 +151,7 @@ let supplyItemRowCounter = 0;
 let currentActiveRefund = null;
 
 // ==================== SESSION IDLE TIMEOUT ====================
-const IDLE_TIMEOUT_MINUTES = 6;
+const IDLE_TIMEOUT_MINUTES = 60;
 const IDLE_WARNING_SECONDS = 60;
 
 let idleTimer = null;
