@@ -1,46 +1,49 @@
-// ==================== WISE DECISION DAILY SUMMARY PATCH (v1) ====================
-// Load AFTER the store-type patches (phone / materials / electronics) and before vertical-first-patch.js (v3.21+).
-//
-// A "📲 Daily Summary" button for the Admin and the Manager on every store type (the Manager does not see the profit line). One tap builds today's (or yesterday's)
-// summary and opens WhatsApp with the message ready to send:
-//
-//     📊 Daily Summary — Medstar Pharmacy
-//     Friday, 6 November 2026
-//     💰 Sales: ₦184,500 (9 sales)   ▲ 12% vs yesterday
-//     💵 Profit (est.): ₦41,200
-//     🏆 Top sellers: ...
-//     💳 Owed to you: ...   ⚠️ Low stock: ...
-//
-// What it reads (read-only, nothing is changed):
-//   * general / pharmacy / fashion / other stores and Building Materials: stores/<id>/transactions (last 500), inventory
-//     (+ the Credit Book for materials stores)
-//   * Phone vendors: phoneSales/<id>, phoneInventory/<id>
-//   * Electronics: stores/<id>/elecSales, elecStock
-// The WhatsApp number is remembered on this phone (it starts as the store's phone number).
-// An optional evening reminder card ("Today's summary is ready") appears after the hour you choose (default 8 pm).
-//
-// NOTE: WhatsApp cannot be sent automatically without a paid WhatsApp API, so the owner taps Send. This is by design.
-// Profit is an estimate from cost prices; it shows only when cost prices are available.
+// ==================== WISE DECISION DAILY SUMMARY PATCH (v2) ====================
+// v2 fixes sales being missed or under-counted:
+//   * dates in any format (ISO, timestamp number, "13/12/2026, 10:30 am") are now read correctly
+//   * total is read from totalAmount / total / grandTotal / netTotal / amount, or added up from the items
+//   * reads the last 2000 transactions instead of 500
+//   * unreadable records are counted and reported on screen instead of silently skipped
+// Load AFTER the store-type patches and before vertical-first-patch.js.
 
-console.log("Wise Decision daily-summary-patch.js — v1 loaded");
+console.log("Wise Decision daily-summary-patch.js — v2 loaded");
 
 (function () {
-    // The phone sidebar hides every button not on this list (phone-extras-patch.js)
     if (typeof WDX_PHONE_KEEP !== 'undefined' && Array.isArray(WDX_PHONE_KEEP) && WDX_PHONE_KEEP.indexOf('daily summary') === -1) WDX_PHONE_KEEP.push('daily summary');
 
     function $(id) { return document.getElementById(id); }
     function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
-    function num(n) { return Number(n) || 0; }
+    function num(n) { var x = Number(String(n == null ? '' : n).replace(/,/g, '')); return isNaN(x) ? 0 : x; }
     function money(n) { return window.formatMoney ? window.formatMoney(n) : ('₦' + (Math.round(num(n))).toLocaleString()); }
     function pad(n) { return String(n).padStart(2, '0'); }
     function dayKey(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
-    function localDay(iso) { var d = new Date(iso); return isNaN(d.getTime()) ? '' : dayKey(d); }
+
+    // Reads a date in almost any format. Returns a Date or null.
+    function toDate(v) {
+        if (v == null || v === '') return null;
+        var d;
+        if (typeof v === 'number') { if (v < 1e11) v = v * 1000; d = new Date(v); return isNaN(d.getTime()) ? null : d; }
+        if (typeof v === 'object') { return toDate(v.timestamp != null ? v.timestamp : (v.seconds != null ? v.seconds * 1000 : null)); }
+        var s = String(v).trim();
+        if (/^\d{10,13}$/.test(s)) return toDate(Number(s));
+        var m = s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})(?:[,\s]+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([ap]\.?m\.?)?)?/i);
+        if (m) {
+            var a = +m[1], b = +m[2], yr = +m[3], day = a, mon = b;
+            if (yr < 100) yr += 2000;
+            if (b > 12 && a <= 12) { mon = a; day = b; } // mm/dd/yyyy
+            var h = +m[4] || 0;
+            if (m[7]) { var ap = m[7].toLowerCase().charAt(0); if (ap === 'p' && h < 12) h += 12; if (ap === 'a' && h === 12) h = 0; }
+            d = new Date(yr, mon - 1, day, h, +(m[5] || 0), +(m[6] || 0));
+            if (!isNaN(d.getTime())) return d;
+        }
+        d = new Date(s);
+        return isNaN(d.getTime()) ? null : d;
+    }
+    function localDay(v) { var d = toDate(v); return d ? dayKey(d) : ''; }
     function prevDay(key) { var p = key.split('-').map(Number); return dayKey(new Date(p[0], p[1] - 1, p[2] - 1)); }
     function nice(key) { var p = key.split('-').map(Number); return new Date(p[0], p[1] - 1, p[2]).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); }
     function sid() { return (typeof currentStoreId !== 'undefined') ? currentStoreId : null; }
     function role() { return (typeof currentUserRole !== 'undefined' && currentUserRole) ? String(currentUserRole).toLowerCase().trim() : ''; }
-    // Admin and Manager can use the Daily Summary. Only the Admin sees the PROFIT line, because it comes from cost prices
-    // (managers do not see cost prices anywhere else). Change this to true to let managers see profit too.
     var WDSUM_MANAGER_SEES_PROFIT = false;
     function isOwner() { return (role() === 'admin' || role() === 'manager') && !!sid() && sid() !== 'SUPER_ADMIN'; }
     function showProfit() { return role() === 'admin' || WDSUM_MANAGER_SEES_PROFIT; }
@@ -54,6 +57,19 @@ console.log("Wise Decision daily-summary-patch.js — v1 loaded");
         return d;
     }
 
+    // ---- field helpers: tolerate different field names ----
+    function txDate(t) { return t.date != null ? t.date : (t.timestamp != null ? t.timestamp : (t.createdAt != null ? t.createdAt : (t.soldAt != null ? t.soldAt : t.time))); }
+    function isRefunded(t) { return !!t.refunded || /refund|void|cancel/i.test(String(t.status || '')); }
+    function itemTotal(it) { var v = num(it.total); if (v > 0) return v; v = num(it.subtotal); if (v > 0) return v; return num(it.price) * num(it.qty != null ? it.qty : 1); }
+    function txTotal(t) {
+        var keys = ['totalAmount', 'total', 'grandTotal', 'netTotal', 'amount'];
+        for (var i = 0; i < keys.length; i++) { var v = num(t[keys[i]]); if (v > 0) return v; }
+        var sum = 0;
+        var items = t.items; if (items && !Array.isArray(items)) items = Object.keys(items).map(function (k) { return items[k]; });
+        (items || []).forEach(function (it) { if (it && it.id !== '__delivery__') sum += itemTotal(it); });
+        return sum;
+    }
+
     // =====================================================================
     // GATHER THE NUMBERS
     // =====================================================================
@@ -62,15 +78,16 @@ console.log("Wise Decision daily-summary-patch.js — v1 loaded");
         var type = '', name = s;
         try { type = String((await read('stores/' + s + '/storeType')) || '').toLowerCase(); } catch (e) { }
         try { name = (await read('stores/' + s + '/businessName')) || s; } catch (e) { }
-        var out = { name: name, day: day, type: type, count: 0, total: 0, profit: null, prevTotal: 0, top: [], owed: null, low: null, stockNote: '' };
+        var out = { name: name, day: day, type: type, count: 0, total: 0, profit: null, prevTotal: 0, top: [], owed: null, low: null, stockNote: '', skipped: 0 };
         var topMap = {};
         var addTop = function (n, v) { n = n || 'Item'; topMap[n] = (topMap[n] || 0) + num(v); };
 
         if (type.indexOf('phone') === 0) {
             var ps = (await read('phoneSales/' + s)) || {}, owedP = 0, owedPn = 0, prof = 0;
             Object.keys(ps).forEach(function (k) {
-                var x = ps[k]; if (!x || x.refunded) return;
-                var d = localDay(x.soldAt);
+                var x = ps[k]; if (!x || isRefunded(x)) return;
+                var d = localDay(txDate(x));
+                if (!d) { out.skipped++; return; }
                 if (d === day) { out.count++; out.total += num(x.price); prof += num(x.profit); addTop(((x.brand || '') + ' ' + (x.model || '')).trim(), x.price); }
                 if (d === yday) out.prevTotal += num(x.price);
                 var bal = num(x.balance); if (bal > 0) { owedP += bal; owedPn++; }
@@ -85,14 +102,17 @@ console.log("Wise Decision daily-summary-patch.js — v1 loaded");
         } else if (type.indexOf('electronics') === 0) {
             var es = (await read('stores/' + s + '/elecSales')) || {}, owedE = 0, owedEn = 0, profE = 0;
             Object.keys(es).forEach(function (k) {
-                var x = es[k]; if (!x || x.refunded) return;
-                var d = localDay(x.soldAt);
+                var x = es[k]; if (!x || isRefunded(x)) return;
+                var d = localDay(txDate(x));
+                if (!d) { out.skipped++; return; }
+                var net = num(x.net) || num(x.total) || num(x.totalAmount);
                 if (d === day) {
-                    out.count++; out.total += num(x.net);
-                    (x.lines || []).forEach(function (l) { profE += num(l.total) - num(l.cost) * num(l.qty); addTop(l.name, l.total); });
+                    out.count++; out.total += net;
+                    var lines = x.lines; if (lines && !Array.isArray(lines)) lines = Object.keys(lines).map(function (q) { return lines[q]; });
+                    (lines || []).forEach(function (l) { profE += num(l.total) - num(l.cost) * num(l.qty); addTop(l.name, l.total); });
                     profE -= num(x.discount);
                 }
-                if (d === yday) out.prevTotal += num(x.net);
+                if (d === yday) out.prevTotal += net;
                 var bal = num(x.balance); if (bal > 0) { owedE += bal; owedEn++; }
             });
             out.profit = profE; out.owed = { amount: owedE, n: owedEn };
@@ -108,7 +128,7 @@ console.log("Wise Decision daily-summary-patch.js — v1 loaded");
 
         } else {
             // general stores and building materials: stores/<id>/transactions
-            var snap = await firebase.database().ref('stores/' + s + '/transactions').limitToLast(500).once('value');
+            var snap = await firebase.database().ref('stores/' + s + '/transactions').limitToLast(2000).once('value');
             var costMap = {}, haveCost = false, inventory = {};
             try {
                 inventory = (await read('stores/' + s + '/inventory')) || {};
@@ -122,15 +142,18 @@ console.log("Wise Decision daily-summary-patch.js — v1 loaded");
             } catch (e) { }
             var profG = 0;
             snap.forEach(function (c) {
-                var tx = c.val(); if (!tx || !tx.date || tx.refunded) return;
-                var d = localDay(tx.date), t = num(tx.totalAmount);
+                var tx = c.val(); if (!tx || isRefunded(tx)) return;
+                var d = localDay(txDate(tx));
+                if (!d) { out.skipped++; return; }
+                var t = txTotal(tx);
                 if (d === yday) out.prevTotal += t;
                 if (d !== day) return;
                 out.count++; out.total += t;
                 var cost = 0;
-                (tx.items || []).forEach(function (it) {
+                var items = tx.items; if (items && !Array.isArray(items)) items = Object.keys(items).map(function (q) { return items[q]; });
+                (items || []).forEach(function (it) {
                     if (!it || it.id === '__delivery__') return;
-                    addTop(it.name, it.total);
+                    addTop(it.name, itemTotal(it));
                     var ic = num(it.costPrice) || costMap[String(it.name || '').toLowerCase().trim()] || 0;
                     if (ic > 0) haveCost = true;
                     cost += ic * num(it.piecesNeeded !== undefined ? it.piecesNeeded : it.qty);
@@ -138,7 +161,6 @@ console.log("Wise Decision daily-summary-patch.js — v1 loaded");
                 profG += t - cost;
             });
             if (haveCost) out.profit = profG;
-            // low stock
             try {
                 var low2 = 0;
                 Object.keys(inventory).forEach(function (b) {
@@ -151,7 +173,6 @@ console.log("Wise Decision daily-summary-patch.js — v1 loaded");
                 });
                 out.low = low2;
             } catch (e) { }
-            // Building Materials: the Credit Book
             if (type.indexOf('hardware') === 0 || type.indexOf('materials') === 0) {
                 try {
                     var cr = (await read('stores/' + s + '/matCredit')) || {}, amt = 0, n2 = 0;
@@ -165,6 +186,7 @@ console.log("Wise Decision daily-summary-patch.js — v1 loaded");
             }
         }
         out.top = Object.keys(topMap).map(function (k) { return { name: k, v: topMap[k] }; }).sort(function (a, b) { return b.v - a.v; }).slice(0, 3);
+        if (out.skipped) console.warn('[daily-summary] ' + out.skipped + ' record(s) skipped: date could not be read');
         return out;
     }
 
@@ -231,6 +253,7 @@ console.log("Wise Decision daily-summary-patch.js — v1 loaded");
                 '<button id="wdsum-t-today" onclick="wdsumSwitch(\'today\')" style="flex:1;padding:10px;border-radius:10px;font-weight:800;font-size:13px;cursor:pointer;">Today</button>' +
                 '<button id="wdsum-t-yday" onclick="wdsumSwitch(\'yesterday\')" style="flex:1;padding:10px;border-radius:10px;font-weight:800;font-size:13px;cursor:pointer;">Yesterday</button></div>' +
             '<pre id="wdsum-text" style="white-space:pre-wrap;word-break:break-word;background:#fff;border:1px solid #e8eef5;border-radius:14px;padding:12px;font-family:inherit;font-size:13px;line-height:1.5;min-height:120px;">Building your summary…</pre>' +
+            '<div id="wdsum-warn" style="display:none;font-size:12px;color:#b45309;background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:8px 10px;margin-top:8px;"></div>' +
             '<label style="display:block;font-size:11px;font-weight:800;color:#334155;margin:12px 0 5px;text-transform:uppercase;letter-spacing:.4px;">Send to this WhatsApp number</label>' +
             '<input id="wdsum-num" type="tel" inputmode="tel" value="' + esc(saved) + '" placeholder="0801… (leave empty to choose a contact)" style="' + INP + '">' +
             '<button id="wdsum-send" onclick="wdsumSend()" style="width:100%;margin-top:12px;padding:14px;border:none;border-radius:12px;font-size:15px;font-weight:800;color:#fff;background:linear-gradient(135deg,#16a34a 0%,#15803d 100%);cursor:pointer;">💬 Send on WhatsApp</button>' +
@@ -250,6 +273,7 @@ console.log("Wise Decision daily-summary-patch.js — v1 loaded");
         if (b) b.style.cssText += ';' + (which === 'yesterday' ? on : off);
         cur.obj = null;
         var pre = $('wdsum-text'); if (pre) pre.textContent = 'Building your summary…';
+        var warn = $('wdsum-warn'); if (warn) warn.style.display = 'none';
         var day = dayKey(new Date()); if (which === 'yesterday') day = prevDay(day);
         try {
             var o = await gather(day);
@@ -258,7 +282,13 @@ console.log("Wise Decision daily-summary-patch.js — v1 loaded");
         } catch (e) {
             cur.text = 'Could not build the summary: ' + (e.message || e);
         }
-        pre = $('wdsum-text'); if (pre && cur.which === which) pre.textContent = cur.text;
+        if (cur.which !== which) return;
+        pre = $('wdsum-text'); if (pre) pre.textContent = cur.text;
+        warn = $('wdsum-warn');
+        if (warn && cur.obj && cur.obj.skipped) {
+            warn.textContent = '⚠️ ' + cur.obj.skipped + ' record' + (cur.obj.skipped === 1 ? '' : 's') + ' had no readable date and ' + (cur.obj.skipped === 1 ? 'was' : 'were') + ' not counted.';
+            warn.style.display = 'block';
+        }
     };
 
     window.wdsumHour = function (v) { ls('wdsum_hour_' + sid(), v); };
@@ -279,8 +309,6 @@ console.log("Wise Decision daily-summary-patch.js — v1 loaded");
 
     // =====================================================================
     // PRINT (thermal receipt printer, 58/80 mm)
-    // Plain text only (no emoji: thermal printers cannot draw them). Uses the app's own thermal print path
-    // (triggerThermalPrint) when it exists, otherwise opens a small print page sized for an 80 mm roll.
     // =====================================================================
     function printHtml(o) {
         var dash = '<div style="border-top:1px dashed #000;margin:6px 0;"></div>';
@@ -390,7 +418,6 @@ console.log("Wise Decision daily-summary-patch.js — v1 loaded");
             btn.textContent = '📲 Daily Summary';
             btn.onclick = function () { wdsumOpen('today'); };
         }
-        // only move it if it is missing or has ended up AFTER Logout (so other buttons may sit between)
         if (!btn.parentNode || btn.parentNode !== logout.parentNode || (btn.compareDocumentPosition(logout) & Node.DOCUMENT_POSITION_FOLLOWING) === 0) logout.parentNode.insertBefore(btn, logout);
     }
 
