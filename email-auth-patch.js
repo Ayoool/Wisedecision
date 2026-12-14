@@ -513,7 +513,8 @@ async function wdaeCompleteLogin(resolved, opts) {
     try {
         const titleEl = document.getElementById('dashboard-store-title');
         const roleEl = document.getElementById('user-role-label');
-        if (titleEl) titleEl.textContent = resolved.name || resolved.storeId;
+        // The big title shows the BUSINESS name; the line under it shows the person's own name and role.
+        if (titleEl) titleEl.textContent = resolved.storeName || resolved.storeId;
         if (roleEl) roleEl.textContent = resolved.name ? (resolved.name + ' (' + resolved.role + ')') : resolved.role;
     } catch (e) {}
 
