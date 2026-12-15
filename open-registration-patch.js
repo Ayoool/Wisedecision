@@ -9,7 +9,11 @@
 //     adds another store to that account. Owners also get "Add another business" and "Switch business" buttons in the
 //     sidebar. Each store has its own type, stock, staff, subscription and 14-day trial.
 //
-// Needs the new rules in firebase-rules-additions.txt (trials + trialPhones).
+// Needs the new rules (trials + trialPhones) from database.rules.json.
+//
+// v1.1: NO PIN. People sign in with email + password, so the PIN boxes are gone. A random internal PIN is saved so
+//       anything that still expects stores/<id>/adminPin keeps working. The buttons are hidden in the demo store and
+//       for the Super Admin's own account.
 
 console.log("Wise Decision open-registration-patch.js — v1 loaded");
 
@@ -37,6 +41,12 @@ console.log("Wise Decision open-registration-patch.js — v1 loaded");
         else if (d.charAt(0) === '0') d = d.slice(1);
         return d.length >= 10 ? d.slice(-10) : '';
     }
+    // Email + password is the login now. A random PIN is stored only because older code expects the field to exist.
+    function randomPin() {
+        var a = new Uint32Array(1);
+        crypto.getRandomValues(a);
+        return String(10000000 + (a[0] % 90000000));
+    }
     async function serverNow() {
         try {
             var s = await firebase.database().ref('.info/serverTimeOffset').once('value');
@@ -62,6 +72,7 @@ console.log("Wise Decision open-registration-patch.js — v1 loaded");
     // =====================================================================
     async function createStore(user, d) {
         var db = firebase.database();
+        if (!d.pin) d.pin = randomPin();
         var taken = await db.ref('stores/' + d.storeId + '/businessName').once('value');
         if (taken.exists()) { var err = new Error('Store ID taken'); err.code = 'wdo/store-taken'; throw err; }
 
@@ -101,10 +112,9 @@ console.log("Wise Decision open-registration-patch.js — v1 loaded");
     }
 
     function checkCommon(d) {
-        if (!d.storeId || !d.businessName || !d.pin) return 'Store ID, Business Name and PIN are all required.';
+        if (!d.storeId || !d.businessName) return 'Store ID and Business Name are required.';
         if (!/^[a-z0-9_-]+$/.test(d.storeId)) return 'Store ID can only contain lowercase letters, numbers, dash and underscore (no spaces).';
         if (d.storeId === 'superadmin' || d.storeId === '__demo__') return 'That Store ID is reserved. Please choose another.';
-        if (d.pin.length < 4) return 'The Admin PIN must be at least 4 characters. 6 or more is safer.';
         if (!phoneKey(d.phone)) return 'Please enter a valid business phone number. Each phone number can start one free trial.';
         return '';
     }
@@ -121,7 +131,7 @@ console.log("Wise Decision open-registration-patch.js — v1 loaded");
             businessName: ($('reg-store-name').value || '').trim(),
             phone: ($('reg-store-phone').value || '').trim(),
             address: ($('reg-store-address').value || '').trim(),
-            pin: ($('reg-admin-pin').value || '').trim()
+            pin: ($('reg-admin-pin') ? ($('reg-admin-pin').value || '').trim() : '')
         };
         var email = ($('reg-admin-email').value || '').trim();
         var password = $('reg-admin-password').value || '';
@@ -178,6 +188,8 @@ console.log("Wise Decision open-registration-patch.js — v1 loaded");
     // Friendly note at the top of the registration screen
     function decorateRegister() {
         var card = document.querySelector('#register-view .auth-card');
+        var pinEl = $('reg-admin-pin');
+        if (pinEl) { var g = pinEl.closest ? pinEl.closest('.form-group') : null; if (g) g.style.display = 'none'; }
         if (!card || $('wdo-trial-note')) return;
         var d = document.createElement('div');
         d.id = 'wdo-trial-note';
@@ -214,7 +226,12 @@ console.log("Wise Decision open-registration-patch.js — v1 loaded");
     // =====================================================================
     // 3. SEVERAL BUSINESSES ON ONE ACCOUNT
     // =====================================================================
-    var memCount = { uid: null, n: 0, at: 0 };
+    var memCount = { uid: null, n: 0, at: 0, isSuper: false };
+    function isDemo() {
+        var l = $('user-role-label'), t = $('dashboard-store-title');
+        return /demo/i.test((l && l.textContent) || '') || /^\s*demo\b/i.test((t && t.textContent) || '');
+    }
+    function blocked() { return isDemo() || memCount.isSuper; }
     async function refreshMemCount() {
         var u = firebase.auth && firebase.auth().currentUser;
         if (!u) { memCount.n = 0; return; }
@@ -225,6 +242,7 @@ console.log("Wise Decision open-registration-patch.js — v1 loaded");
             var raw = v && v.storeIds;
             memCount.n = Array.isArray(raw) ? raw.length : (raw && typeof raw === 'object' ? Object.keys(raw).length : 0);
         } catch (e) { }
+        try { memCount.isSuper = (await firebase.database().ref('admins/' + u.uid).once('value')).val() === true; } catch (e) { }
     }
 
     function modal(html) {
@@ -245,6 +263,7 @@ console.log("Wise Decision open-registration-patch.js — v1 loaded");
     // ---- Add another business ----
     window.wdoOpenAddBusiness = function () {
         if (role() !== 'admin' || !sid() || sid() === 'SUPER_ADMIN') return;
+        if (blocked()) { alert('Adding a business is not available in the demo or from the Super Admin account. Use a real owner account.'); return; }
         if (!firebase.auth().currentUser) { alert('Please sign out and sign in again with your email, then try again.'); return; }
         var opts = typeOptions().map(function (o) { return '<option value="' + esc(o[0]) + '">' + esc(o[1]) + '</option>'; }).join('');
         modal(
@@ -256,7 +275,6 @@ console.log("Wise Decision open-registration-patch.js — v1 loaded");
             '<label style="' + LABEL + '">Business name</label><input id="wdo-b-name" type="text" placeholder="e.g. Medstar Hardware" style="' + FIELD + '">' +
             '<label style="' + LABEL + '">Business phone number</label><input id="wdo-b-phone" type="tel" placeholder="e.g. 08012345678" style="' + FIELD + '">' +
             '<label style="' + LABEL + '">Business address</label><input id="wdo-b-addr" type="text" style="' + FIELD + '">' +
-            '<label style="' + LABEL + '">Admin PIN for this business</label><input id="wdo-b-pin" type="password" placeholder="Create a PIN" style="' + FIELD + '">' +
             '<button id="wdo-b-ok" onclick="wdoSubmitAddBusiness()" style="width:100%; margin-top:4px; padding:14px; border:none; border-radius:12px; font-size:15px; font-weight:800; color:#fff; background:linear-gradient(135deg,#14b8a6 0%,#0284c7 100%); cursor:pointer;">Create business</button>'
         );
     };
@@ -269,7 +287,7 @@ console.log("Wise Decision open-registration-patch.js — v1 loaded");
             businessName: ($('wdo-b-name').value || '').trim(),
             phone: ($('wdo-b-phone').value || '').trim(),
             address: ($('wdo-b-addr').value || '').trim(),
-            pin: ($('wdo-b-pin').value || '').trim(),
+            pin: '',
             storeType: ($('wdo-b-type').value || '').trim()
         };
         var bad = checkCommon(d);
@@ -355,14 +373,18 @@ console.log("Wise Decision open-registration-patch.js — v1 loaded");
         });
     }
 
-    // ---- sidebar buttons (just above Logout) ----
+    // ---- sidebar buttons (just above Business Settings; above Logout if Settings is not there) ----
     if (typeof WDX_PHONE_KEEP !== 'undefined' && Array.isArray(WDX_PHONE_KEEP)) {
         ['switch business', 'add another business'].forEach(function (k) { if (WDX_PHONE_KEEP.indexOf(k) === -1) WDX_PHONE_KEEP.push(k); });
     }
-    function findLogout(wrap) {
-        var btns = wrap.querySelectorAll('.sidebar button');
-        for (var i = 0; i < btns.length; i++) { if (/logout$/i.test((btns[i].textContent || '').trim())) return btns[i]; }
-        return null;
+    function findAnchor(wrap) {
+        var btns = wrap.querySelectorAll('.sidebar button'), settings = null, logout = null;
+        for (var i = 0; i < btns.length; i++) {
+            var b = btns[i], t = (b.textContent || '').trim(), oc = b.getAttribute('onclick') || '';
+            if (!settings && (oc.indexOf('settings-view') !== -1 || /business settings$/i.test(t))) settings = b;
+            if (!logout && /logout$/i.test(t)) logout = b;
+        }
+        return settings || logout;
     }
     function ensureBtn(id, label, handler, show, logout) {
         var b = $(id);
@@ -379,11 +401,11 @@ console.log("Wise Decision open-registration-patch.js — v1 loaded");
             decorateRegister();
             var wrap = $('dashboard-main-wrapper');
             var on = wrap && wrap.classList.contains('active') && sid() && sid() !== 'SUPER_ADMIN';
-            var logout = on ? findLogout(wrap) : null;
+            var logout = on ? findAnchor(wrap) : null;
             if (!logout) { ensureBtn('wdo-switch-btn', '', null, false); ensureBtn('wdo-add-btn', '', null, false); return; }
             refreshMemCount();
-            ensureBtn('wdo-switch-btn', '🔁 Switch business', wdoOpenSwitch, memCount.n > 1, logout);
-            ensureBtn('wdo-add-btn', '➕ Add another business', wdoOpenAddBusiness, role() === 'admin', logout);
+            ensureBtn('wdo-switch-btn', '🔁 Switch business', wdoOpenSwitch, memCount.n > 1 && !blocked(), logout);
+            ensureBtn('wdo-add-btn', '➕ Add another business', wdoOpenAddBusiness, role() === 'admin' && !blocked(), logout);
         } catch (e) { console.warn('[open-registration]', e); }
     }
 
