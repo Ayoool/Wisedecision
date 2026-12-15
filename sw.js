@@ -2,7 +2,7 @@
 // Files are fetched from the network first (so you always get your latest deploy while
 // online) and only fall back to the saved copy when the network is down or very slow.
 
-const CACHE = 'wd-shell-v207'; // Bumped to add idle-logout-patch.js
+const CACHE = 'wd-shell-v208'; // Added open-registration-patch.js
 const PRECACHE = [
     './app.html',
     './verify.html',
@@ -76,9 +76,12 @@ const PRECACHE = [
     './receipt-columns-patch.js',
     './day-summary-fix-patch.js',
     './supplies-history-fix-patch.js',
+    './open-registration-patch.js',
     'https://js.paystack.co/v2/inline.js',
     'https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js',
     'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js',
     'https://unpkg.com/qrcode-generator@1.4.4/qrcode.min.js',
     'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js'
 ];
+
+// >>> PASTE YOUR EXISTING install / activate / fetch handlers BELOW this line (unchanged) <<<
