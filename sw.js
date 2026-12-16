@@ -78,7 +78,6 @@ const PRECACHE = [
     './supplies-history-fix-patch.js',
     './open-registration-patch.js',
     './accountant-edit-patch.js', 
-    './dashboard-home-patch.js',
     'https://js.paystack.co/v2/inline.js',
     'https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js',
     'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js',
