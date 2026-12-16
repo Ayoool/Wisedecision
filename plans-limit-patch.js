@@ -1,4 +1,4 @@
-// ==================== WISE DECISION PLAN LIMIT PATCH (v2) ====================
+// ==================== WISE DECISION PLAN LIMIT PATCH (v3) ====================
 // Load LAST (defer), after payments-patch.js, bulk-product-patch.js and every other patch.
 //  * Blocks NEW products (Add Product, Bulk, Record Supply) and NEW staff at the plan limit and offers Upgrade.
 //  * Stores can only stay on their plan or move up. The Super Admin can still change any plan.
@@ -6,7 +6,7 @@
 //    stores/<store>/planLimits (which store members are able to edit).
 (function () {
     'use strict';
-    console.log('plan-limit-patch.js v2 loaded');
+    console.log('plan-limit-patch.js v3 loaded');
 
     function el(id) { return document.getElementById(id); }
     function num(n) { return Number(n) || 0; }
@@ -17,8 +17,8 @@
     // ---------- Upgrade prompt ----------
     function askUpgrade(plan, max, what, have, adding) {
         try { if (window.wdnavHide) wdnavHide(); } catch (e) {}
-        var msg = 'Your ' + plan.name + ' plan allows ' + max + ' ' + what + '. You already have ' + have +
-            (adding > 1 ? ' and are adding ' + adding : '') + '.\n\nUpgrade your plan to add more.';
+        var msg = 'You are at your limit. You can\u2019t add ' + (what === 'staff' ? 'another staff' : 'another product') +
+            '.\nUpgrade your plan to add more.';
         if (currentUserRole !== 'Admin') { alert(msg + '\nPlease ask the store owner to upgrade.'); return; }
         if (confirm(msg + '\n\nTap OK to upgrade now.')) {
             var bulk = el('wdbp-modal'); if (bulk) bulk.remove();
