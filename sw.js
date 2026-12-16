@@ -2,7 +2,7 @@
 // Files are fetched from the network first (so you always get your latest deploy while
 // online) and only fall back to the saved copy when the network is down or very slow.
 
-const CACHE = 'wd-shell-v209'; // Added open-registration-patch.js
+const CACHE = 'wd-shell-v210'; // Added open-registration-patch.js
 const PRECACHE = [
     './app.html',
     './verify.html',
@@ -77,6 +77,7 @@ const PRECACHE = [
     './day-summary-fix-patch.js',
     './supplies-history-fix-patch.js',
     './open-registration-patch.js',
+    './accountant-edit-patch.js', 
     'https://js.paystack.co/v2/inline.js',
     'https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js',
     'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js',
