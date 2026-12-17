@@ -3,7 +3,7 @@
 //
 // Gives the main dashboard ("Store Overview") a new home block at the top:
 //   - greeting, business name, branch badge, and a Refresh button with an "Updated" time
-//   - cards: Today's sales (vs the same time yesterday), Sales made, Profit this month, Customers owe you
+//   - cards: Today's sales (vs the same time yesterday), Sales made, Profit this month (Admin only), Customers owe you
 //   - Recent sales: the latest sales, including orders still waiting for payment
 //   - "Needs your attention": low stock and expiring items (tap Open to go to the Stock Alerts screen)
 // The old "Today's Sales" card is hidden. The old "Inventory Health Alerts" list is hidden too when
@@ -21,7 +21,7 @@
 
     var RECENT_COUNT = 3;                       // how many recent sales to show (2 to 4 works well)
     var AUTO_REFRESH_SECONDS = 120;             // 0 = no automatic refresh
-    var PROFIT_ROLES = ['Admin', 'Manager'];    // roles that see the profit card
+    var PROFIT_ROLES = ['Admin'];               // roles that see the profit card
 
     var busy = false;
     var lastLoaded = 0;
@@ -251,10 +251,20 @@
         var db = firebase.database();
         setBusy(true);
 
+        // Sale IDs are not in date order, so ask the database by DATE (not "last 300 by ID").
+        var startOfYesterday = new Date();
+        startOfYesterday.setHours(0, 0, 0, 0);
+        startOfYesterday.setDate(startOfYesterday.getDate() - 1);
+        var txRef = db.ref('stores/' + storeId + '/transactions');
+
         return withTimeout(Promise.all([
-            db.ref('stores/' + storeId + '/transactions').limitToLast(300).once('value'),
+            // everything since the start of yesterday (for today's numbers and the comparison)
+            txRef.orderByChild('date').startAt(startOfYesterday.toISOString()).once('value')
+                .catch(function () { return txRef.limitToLast(300).once('value'); }),   // fallback if that query is refused
+            // the newest sales overall (so Recent sales is never empty on a quiet day)
+            txRef.orderByChild('date').limitToLast(30).once('value').catch(function () { return null; }),
             db.ref('stores/' + storeId + '/pendingOrders').once('value').catch(function () { return null; })
-        ]), 15000).then(function (r) {
+        ]), 20000).then(function (r) {
             if (storeId !== currentStoreId || branch !== currentBranch || !el('wdh-home')) return;
 
             var now = new Date();
@@ -265,13 +275,14 @@
             var todaySales = 0, todayCount = 0, ySoFar = 0;
             var rows = [];
 
-            r[0].forEach(function (child) {
+            var seenKeys = {};
+            function addTx(child, countStats) {
                 var tx = child.val();
                 if (!tx || (tx.branchId || 'main') !== branch) return;
                 var d = tx.date ? new Date(tx.date) : null;
-                var ms = d ? d.getTime() : 0;
+                var ms = (d && !isNaN(d.getTime())) ? d.getTime() : 0;
                 var amt = Number(tx.totalAmount) || 0;
-                if (d) {
+                if (countStats && ms) {
                     var ds = d.toDateString();
                     if (ds === todayStr) { todaySales += amt; todayCount++; }
                     else if (ds === yStr && ms <= cutoff) { ySoFar += amt; }
@@ -282,10 +293,12 @@
                     staff: String(tx.staff || tx.soldBy || 'Staff').replace(/\s*\(.*\)\s*$/, ''),
                     date: ms, amount: amt, kind: kind, method: methodLabel(tx)
                 });
-            });
+            }
+            r[0].forEach(function (child) { seenKeys[child.key] = true; addTx(child, true); });
+            if (r[1]) r[1].forEach(function (child) { if (!seenKeys[child.key]) addTx(child, false); });
 
-            if (r[1]) {
-                r[1].forEach(function (child) {
+            if (r[2]) {
+                r[2].forEach(function (child) {
                     var o = child.val();
                     if (!o || o.status !== 'Pending Verification' || (o.branchId || 'main') !== branch) return;
                     rows.push({
@@ -388,13 +401,13 @@
         setTimeout(function () { if (el('wdh-home') && !alertsReady) updateAttention(); }, 2000);
         setTimeout(function () {
             var p = el('net-profit-display');
-            if (p && p.textContent === '…' && showProfit() && typeof loadProfitAndLossModule === 'function') {
+            if (p && (!p.textContent.trim() || p.textContent === '…') && showProfit() && typeof loadProfitAndLossModule === 'function') {
                 try { loadProfitAndLossModule(); } catch (e) {}
             }
         }, 3000);
         setTimeout(function () {
             var p = el('net-profit-display');
-            if (p && p.textContent === '…') p.textContent = '—';
+            if (p && (!p.textContent.trim() || p.textContent === '…')) p.textContent = '—';
         }, 12000);
         startAuto();
     }
