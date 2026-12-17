@@ -17,8 +17,8 @@
     if (window.__wdIdlePatch) return;
     window.__wdIdlePatch = true;
 
-    var IDLE_MINUTES = 30;                                  // default for Admin, Manager, Standard Worker, Super Admin
-    var ROLE_MINUTES = { Accountant: 60, Cashier: 60 };     // these roles sit on a live queue screen
+    var IDLE_MINUTES = 90;                                  // default for Admin, Manager, Standard Worker, Super Admin
+    var ROLE_MINUTES = { Accountant: 90, Cashier: 90 };     // these roles sit on a live queue screen
     var WARNING_SECONDS = 60;
 
     var lastActivity = Date.now();
@@ -31,7 +31,7 @@
     }
     function limitMs() {
         var role = (typeof currentUserRole !== 'undefined') ? currentUserRole : '';
-        return (ROLE_MINUTES[role] || IDLE_MINUTES) * 60 * 1000;
+        return (ROLE_MINUTES[role] || IDLE_MINUTES) * 90 * 1000;
     }
 
     // ---------- warning modal ----------
