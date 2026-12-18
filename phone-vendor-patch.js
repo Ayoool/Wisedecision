@@ -27,6 +27,7 @@ window.formatMoney = window.formatMoney || function (n) {
 // =====================================================================
 var WDV_STORE_TYPES = [
     { id: 'general',    label: '🛒 Retail / Provision Store',  dashboard: 'general' },
+    { id: 'supermarket', label: '🛒 Supermarket / Grocery Store', dashboard: 'supermarket' },
     { id: 'phone_vendor', label: '📱 Phone Vendor / Phone Shop', dashboard: 'phone_vendor' },
     { id: 'pharmacy',   label: '💊 Pharmacy / Chemist',        dashboard: 'general' },
     { id: 'restaurant', label: '🍽️ Restaurant / Food',         dashboard: 'general' },
@@ -37,7 +38,7 @@ var WDV_STORE_TYPES = [
     { id: 'water',      label: '💧 Water / Drinks Distributor',dashboard: 'general' },
     { id: 'cosmetics',  label: '🎨 Cosmetics Shop',            dashboard: 'general' },
     { id: 'other',      label: '➕ Other (tell us your type)',  dashboard: 'general' }
-];
+    ];
 
 var WDV_PHONE_BRANDS = ['Samsung','Apple','Tecno','Infinix','itel','Xiaomi','Redmi','Oppo','Vivo','Nokia','Huawei','Google Pixel','OnePlus','Realme','Other'];
 var WDV_STORAGE_OPTIONS = ['16GB','32GB','64GB','128GB','256GB','512GB','1TB','Other'];
