@@ -1,14 +1,14 @@
 // ==================== BUSINESS HEALTH + PAYROLL PATCH v1 ====================
 // Load LAST in app.html (after stock-alerts-patch.js / dashboard-home-patch.js), with defer.
 //
-// 1) BUSINESS HEALTH  (upgrades the existing Reports page; nothing is removed)
-//    - the sidebar "Reports" button is renamed "Business Health"
-//    - a Business Health block is added at the top of the Reports page (below the existing date/branch filters,
-//      which it obeys): score out of 100, profit & loss (day / month / year), collections, cost of goods sold,
-//      operating + payroll expenses, margins, fast / slow movers, low stock, expired goods, inventory valuation,
-//      staff performance, customer analytics, cash flow, growth comparisons and recommendations
-//    - everything that was on the Reports page (net profit card, revenue cards, Day Summary, transaction search,
-//      transaction history, filters) is still there, unchanged, underneath
+// 1) BUSINESS HEALTH  (its own sidebar button and page, right after Reports)
+//    - the Reports button and the Reports page are NOT touched: every existing report, date filter, branch filter,
+//      Day Summary, transaction search and transaction history stays exactly where it was
+//    - Business Health has its own date and branch filters and shows: score out of 100, profit & loss
+//      (day / month / year), collections, cost of goods sold, operating + payroll expenses, margins,
+//      fast / slow movers, low stock, expired goods, inventory valuation, staff performance, customer analytics,
+//      cash flow, growth comparisons and recommendations
+//    - Admin and Manager only
 //
 // 2) PAYROLL  (new sidebar button "PAYROLL", placed immediately before Settings; Admin and Manager only)
 //    - employees (salary, allowances, recurring deductions), bonuses, deductions, overtime, salary advances
@@ -106,19 +106,42 @@
         document.head.appendChild(st);
     }
 
-    // ---------- sidebar: rename Reports, add PAYROLL before Settings ----------
+    // ---------- sidebar: add Business Health (after Reports) and PAYROLL (before Settings) ----------
     function verticalMode() { return /\bwdv-/.test(document.body.className || ''); }
 
     function decorateSidebar(roleName) {
-        // 1. Reports -> Business Health (skipped on the phone / hardware / fashion store types, whose sidebar is filtered by button text)
-        if (!verticalMode()) {
-            document.querySelectorAll('button[onclick*="reports-view"]').forEach(function (b) {
-                if (/^\s*(?:📈\s*)?Reports\s*$/i.test(b.textContent)) b.textContent = '📈 Business Health';
-            });
-        }
-        // 2. PAYROLL button, immediately before Settings
         var side = document.querySelector('.sidebar');
         if (!side) return;
+        var r = String(roleName || curRole()).toLowerCase();
+        var show = PAYROLL_ROLES.indexOf(r) !== -1;
+        var want = show ? 'block' : 'none';
+
+        // Reports keeps its own name and page
+        document.querySelectorAll('button[onclick*="reports-view"]').forEach(function (b) {
+            if (/^\s*(?:📈\s*)?Business Health\s*$/i.test(b.textContent)) b.textContent = '📈 Reports';
+        });
+        var settings = side.querySelector('button[onclick*="settings-view"]');
+        var logoutBtn = side.querySelector('button[onclick*="logout"]');
+
+        // BUSINESS HEALTH, immediately after Reports
+        var hb = el('wdbh-sidebar-btn');
+        if (!hb) {
+            hb = document.createElement('button');
+            hb.id = 'wdbh-sidebar-btn';
+            hb.className = 'menu-btn btn-rep';
+            hb.setAttribute('onclick', "switchView('business-health-view')");
+            hb.textContent = '💚 Business Health';
+        }
+        var rep = side.querySelector('button[onclick*="reports-view"]');
+        if (rep) {
+            if (hb.previousElementSibling !== rep || hb.parentNode !== rep.parentNode) rep.parentNode.insertBefore(hb, rep.nextSibling);
+        } else if (!hb.parentNode) {
+            var anchor = settings || logoutBtn;
+            if (anchor) anchor.parentNode.insertBefore(hb, anchor); else side.appendChild(hb);
+        }
+        if (hb.style.display !== want) hb.style.display = want;
+
+        // PAYROLL, immediately before Settings
         var btn = el('wdpy-sidebar-btn');
         if (!btn) {
             btn = document.createElement('button');
@@ -127,16 +150,11 @@
             btn.setAttribute('onclick', "switchView('payroll-view')");
             btn.textContent = '💰 PAYROLL';
         }
-        var settings = side.querySelector('button[onclick*="settings-view"]');
         if (settings) {
             if (btn.nextElementSibling !== settings || btn.parentNode !== settings.parentNode) settings.parentNode.insertBefore(btn, settings);
         } else if (!btn.parentNode) {
-            var lo = side.querySelector('button[onclick*="logout"]');
-            if (lo) side.insertBefore(btn, lo); else side.appendChild(btn);
+            if (logoutBtn) side.insertBefore(btn, logoutBtn); else side.appendChild(btn);
         }
-        var r = String(roleName || curRole()).toLowerCase();
-        var show = PAYROLL_ROLES.indexOf(r) !== -1;
-        var want = show ? 'block' : 'none';
         if (btn.style.display !== want) btn.style.display = want;
     }
 
@@ -155,6 +173,11 @@
     var origSwitch = window.switchView;
     if (typeof origSwitch === 'function' && !origSwitch.__wdbhp) {
         var wSwitch = function (viewId) {
+            if (viewId === 'business-health-view') {
+                if (!canPayroll()) { alert('Access Restricted: only the Admin and Manager can open Business Health.'); return; }
+                try { openBusinessHealthScreen(); } catch (e) { console.warn('[business-health]', e); alert('Could not open Business Health: ' + (e && e.message)); }
+                return;
+            }
             if (viewId === 'payroll-view') {
                 if (!canPayroll()) {
                     alert('Access Restricted: only the Admin and Manager can open Payroll.');
@@ -198,9 +221,9 @@
     var BH = { data: null, loading: false, error: '', at: 0, sid: null, tab: 'overview', staffP: 'month' };
 
     function inBr(br, bf) { return bf === 'all' || br === bf; }
-    function bhBranch() { return (typeof currentReportBranchFilter !== 'undefined' && currentReportBranchFilter) ? currentReportBranchFilter : 'all'; }
+    function bhBranch() { var s = el('wdbh-branch'); return (s && s.value) ? s.value : 'all'; }
     function bhRefDate() {
-        var v = (el('sales-date-filter') || {}).value;
+        var v = (el('wdbh-date') || {}).value;
         if (v && /^\d{4}-\d{2}-\d{2}$/.test(v)) { var p = v.split('-'); return new Date(+p[0], +p[1] - 1, +p[2]); }
         var n = new Date();
         return new Date(n.getFullYear(), n.getMonth(), n.getDate());
@@ -690,33 +713,40 @@
         var C;
         try { C = bhCompute(); } catch (e) { console.warn('[business-health]', e); body.innerHTML = '<div class="wdx-card" style="color:#b91c1c;">Could not calculate Business Health (' + esc(e && e.message) + ').</div>'; return; }
         var ao = el('wdbh-asof');
-        if (ao) ao.textContent = (C.bf === 'all' ? 'All branches' : branchName(C.bf)) + ' · as of ' + C.ref.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) + ' (uses the date and branch filters below)';
+        if (ao) ao.textContent = (C.bf === 'all' ? 'All branches' : branchName(C.bf)) + ' · as of ' + C.ref.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
         var up = el('wdbh-updated');
         if (up) { up.textContent = BH.error ? 'Refresh failed (' + BH.error + ')' : 'Updated ' + timeStr(new Date(BH.at)); up.style.color = BH.error ? '#b91c1c' : ''; }
         var fn = { overview: tabOverview, pnl: tabPnL, products: tabProducts, staff: tabStaff, customers: tabCustomers, cash: tabCash }[BH.tab] || tabOverview;
         body.innerHTML = fn(C);
     }
 
-    function bhMount() {
+    // The Business Health page: its own date + branch filters, then the tabs. (The Reports page is not touched.)
+    function openBusinessHealthScreen() {
         var ws = el('workspace-content');
-        if (!ws || bhRoot()) return;
-        var hist = el('sales-history-body'), dateF = el('sales-date-filter');
-        if (!hist || !ws.contains(hist)) return;
+        if (!ws) return;
+        document.querySelectorAll('.view-section').forEach(function (x) { x.classList.remove('active'); });
+        var w = el('dashboard-main-wrapper');
+        if (w) { w.classList.add('active'); w.style.display = 'block'; }
         ensureStyle();
-        var h2 = ws.querySelector('h2');
-        if (h2 && /Reports/i.test(h2.textContent) && !verticalMode()) {
-            h2.textContent = 'Business Health';
-            var p = h2.nextElementSibling;
-            if (p && p.tagName === 'P') p.textContent = 'Your business at a glance: health score, profit, cash flow and recommendations. The detailed sales reports are below.';
+        var isAdmin = curRole().toLowerCase() === 'admin';
+        var bs = (typeof branchesCache !== 'undefined' && branchesCache) ? Object.keys(branchesCache) : [];
+        var cb = (typeof currentBranch !== 'undefined' && currentBranch) ? currentBranch : 'main';
+        var opts;
+        if (isAdmin) {
+            opts = '<option value="all">🌐 All Branches</option>' + bs.map(function (id) { return '<option value="' + esc(id) + '">' + esc(branchName(id)) + '</option>'; }).join('');
+        } else {
+            opts = '<option value="' + esc(cb) + '">' + esc(branchName(cb)) + '</option>';
         }
-        var root = document.createElement('div');
-        root.id = 'wdbh-root';
-        root.innerHTML = bhShell();
-        var bar = (dateF && ws.contains(dateF)) ? dateF.parentElement : null;
-        if (bar && bar.parentElement) bar.insertAdjacentElement('afterend', root);
-        else if (ws.firstElementChild) ws.firstElementChild.insertBefore(root, ws.firstElementChild.children[2] || null);
-        else ws.appendChild(root);
-
+        ws.innerHTML = '<div id="wdbh-page" style="padding:20px;"><h2 style="margin:0 0 5px;">Business Health</h2>' +
+            '<p style="font-size:13px;color:var(--text-muted,#64748b);margin:0 0 16px;">Your business at a glance: health score, profit, cash flow and recommendations. The detailed sales reports are under Reports.</p>' +
+            '<div style="margin-bottom:16px;display:flex;gap:10px;align-items:center;background:#f8fafc;padding:12px;border-radius:10px;border:1px solid #eef2f7;flex-wrap:wrap;">' +
+            '<label for="wdbh-date" style="font-size:13px;font-weight:bold;color:#334155;">As of date:</label>' +
+            '<input type="date" id="wdbh-date" style="padding:6px 10px;border-radius:8px;border:1px solid #cbd5e1;font-size:14px;">' +
+            '<button type="button" id="wdbh-today" style="padding:6px 12px;background:#e2e8f0;border:none;border-radius:8px;font-size:12px;cursor:pointer;font-weight:bold;color:#475569;width:auto;margin:0;">Today</button>' +
+            '<label for="wdbh-branch" style="font-size:13px;font-weight:bold;color:#334155;margin-left:10px;">Branch:</label>' +
+            '<select id="wdbh-branch" style="padding:6px 10px;border-radius:8px;border:1px solid #cbd5e1;font-size:14px;"' + (isAdmin ? '' : ' disabled') + '>' + opts + '</select></div>' +
+            '<div id="wdbh-root">' + bhShell() + '</div></div>';
+        var root = bhRoot();
         root.addEventListener('click', function (e) {
             var t = e.target.closest ? e.target.closest('[data-bh-tab],[data-bh-staffp],[data-bh-stock],#wdbh-refresh') : null;
             if (!t) return;
@@ -725,20 +755,11 @@
             if (t.hasAttribute('data-bh-staffp')) { BH.staffP = t.getAttribute('data-bh-staffp'); bhRender(); return; }
             if (t.hasAttribute('data-bh-stock') && typeof window.wdOpenStockAlerts === 'function') window.wdOpenStockAlerts(t.getAttribute('data-bh-stock'));
         });
-        ['change', 'input'].forEach(function (ev) { if (dateF) dateF.addEventListener(ev, function () { bhRender(); }); });
-        var bsel = el('sales-branch-filter');
-        if (bsel) bsel.addEventListener('change', function () { setTimeout(bhRender, 30); });
+        ['change', 'input'].forEach(function (ev) { el('wdbh-date').addEventListener(ev, bhRender); });
+        el('wdbh-branch').addEventListener('change', bhRender);
+        el('wdbh-today').addEventListener('click', function () { el('wdbh-date').value = ''; bhRender(); });
         bhLoad(false);
     }
-
-    // The existing filters change values without always firing events: re-draw after they run.
-    ['filterSalesByDate', 'resetSalesDateFilter', 'onReportsBranchFilterChange'].forEach(function (fn) {
-        var orig = window[fn];
-        if (typeof orig !== 'function' || orig.__wdbhp) return;
-        var w = function () { var r = orig.apply(this, arguments); try { if (bhRoot()) setTimeout(bhRender, 30); } catch (e) {} return r; };
-        w.__wdbhp = true;
-        window[fn] = w;
-    });
 
     // =====================================================================
     // PAYROLL  (Admin and Manager only)
@@ -1229,30 +1250,13 @@
     // =====================================================================
     // START-UP
     // =====================================================================
-    var pending = null;
-    function schedule() {
-        if (pending) return;
-        pending = setTimeout(function () {
-            pending = null;
-            try { bhMount(); } catch (e) { console.warn('[business-health]', e); }
-        }, 80);
-    }
     function start() {
-        var ws = el('workspace-content');
-        if (ws) { new MutationObserver(schedule).observe(ws, { childList: true, subtree: true }); schedule(); }
         var side = document.querySelector('.sidebar');
         if (side) {
             var t = null;
             new MutationObserver(function () { if (t) return; t = setTimeout(function () { t = null; try { decorateSidebar(); } catch (e) {} }, 60); }).observe(side, { childList: true });
         }
-        // The Reports screens' "Back to Reports" buttons follow the new name
-        if (!verticalMode()) {
-            document.querySelectorAll('[id$="-template"] button').forEach(function (b) {
-                if (b.textContent.indexOf('Back to Reports') !== -1) b.textContent = b.textContent.replace('Back to Reports', 'Back to Business Health');
-            });
-        }
         try { decorateSidebar(); } catch (e) {}
-        return !!ws;
     }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
     window.addEventListener('load', function () { try { decorateSidebar(); } catch (e) {} });
