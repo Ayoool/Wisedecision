@@ -2,7 +2,7 @@
 // Files are fetched from the network first (so you always get your latest deploy while
 // online) and only fall back to the saved copy when the network is down or very slow.
 
-const CACHE = 'wd-shell-v228'; // Added open-registration-patch.js
+const CACHE = 'wd-shell-v229'; // Added open-registration-patch.js
 const PRECACHE = [
     './app.html',
     './verify.html',
@@ -66,6 +66,7 @@ const PRECACHE = [
     './pharmacy-modern-patch.js',
     './modern-motion-patch.js',
     './more-menu-patch.js',
+    ',/supermarket-patch.js',
     './modern-polish-patch.js',
     './barcode-patch.js',
     './payment-quick-patch.js',
