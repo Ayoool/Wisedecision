@@ -165,15 +165,24 @@
         var us = unitsOf(it), u = us[ui] || us[0]; qty = qty || 1;
         if (cartPieces(id) + u.factor * qty > avail(it) + 1e-9) { lowMsg(it, id); return false; }
         var ex = null;
-        currentCart.forEach(function (l) { if (!ex && l.id === id && l.unitName === u.name && !num(l.discountPct)) ex = l; });
-        if (ex) setLine(ex, it, u, r2(ex.qty + qty), 0);
-        else { var l = { id: id, name: it.name || it.productName || 'Item' }; setLine(l, it, u, qty, 0); currentCart.push(l); }
+        currentCart.forEach(function (l) { if (!ex && l.id === id && l.unitName === u.name && (!num(l.discountPct) || l.promoAuto)) ex = l; });
+        if (ex) setLine(ex, it, u, r2(ex.qty + qty), num(ex.discountPct));
+        else {
+            var l = { id: id, name: it.name || it.productName || 'Item' }, pr = (typeof window.wdspPromoFor === 'function') ? window.wdspPromoFor(id, it, u) : null;
+            setLine(l, it, u, qty, pr ? pr.pct : 0);
+            if (pr) { l.promoAuto = true; l.promoName = pr.name; }
+            currentCart.push(l);
+        }
         rCart(); return true;
     }
     function onScan(code) {
         code = String(code || '').trim(); if (!code) return false;
         var hit = P.bc[normCode(code)];
-        if (!hit) { toast('Barcode not found: ' + code, true); beep(false); return false; }
+        if (!hit) {
+            beep(false);
+            if (typeof window.wdspUnknown === 'function' && window.wdspUnknown(code)) return false;   // Stage 2: offer to register it
+            toast('Barcode not found: ' + code, true); return false;
+        }
         var ok = addLine(hit.id, hit.ui, 1); if (ok) beep(true); return ok;
     }
 
@@ -249,7 +258,7 @@
             currentCart.map(function (l, i) {
                 var it = P.items[l.id], us = it ? unitsOf(it) : [], cur = lineUnit(l);
                 var sel = us.length > 1 ? '<select data-act="unit" data-i="' + i + '">' + us.map(function (u, k) { return '<option value="' + k + '"' + (u.name === cur ? ' selected' : '') + '>' + esc(u.name) + (u.factor > 1 ? ' (' + u.factor + ')' : '') + '</option>'; }).join('') + '</select>' : '<span class="u">' + esc(cur) + '</span>';
-                return '<tr><td>' + (i + 1) + '</td><td><b>' + esc(l.name) + '</b><div>' + sel + '</div></td>' +
+                return '<tr><td>' + (i + 1) + '</td><td><b>' + esc(l.name) + '</b>' + (l.promoName ? '<div class="wdsp-promo">🏷 ' + esc(l.promoName) + '</div>' : '') + '<div>' + sel + '</div></td>' +
                     '<td class="q"><button type="button" data-act="dec" data-i="' + i + '">−</button><input type="number" step="any" min="0" data-act="qty" data-i="' + i + '" value="' + l.qty + '"><button type="button" data-act="inc" data-i="' + i + '">+</button></td>' +
                     '<td class="r">' + money(l.price) + (num(l.discountPct) ? '<div class="was">' + money(l.listPrice) + '</div>' : '') + '</td>' +
                     '<td><input type="number" class="d" min="0" max="100" step="any" data-act="disc" data-i="' + i + '" value="' + (num(l.discountPct) || '') + '" placeholder="0"></td>' +
@@ -262,11 +271,16 @@
         if (typeof wdpPolicy === 'function' && typeof wdpMode !== 'undefined') return wdpPolicy(wdpMode, role());
         var r = role(); return { showPay: r === 'Admin' || r === 'Accountant' || r === 'Manager', showSend: r !== 'Accountant' };
     }
+    function vatRow() {
+        var vr = num(window.wdspVatRate); if (vr <= 0) return '';
+        var vat = currentCart.reduce(function (a, l) { var it = P.items[l.id]; return (it && it.taxable === false) ? a : a + num(l.total) * vr / (100 + vr); }, 0);
+        return '<div class="row"><span>VAT included (' + vr + '%)</span><b>' + money(vat) + '</b></div>';
+    }
     function rSum() {
         var s = el('wdsp-sum'); if (!s) return;
         var total = cartTotal(), list = r2(currentCart.reduce(function (a, l) { return a + num(l.listPrice || l.price) * num(l.qty); }, 0)), pcs = r2(currentCart.reduce(function (a, l) { return a + num(l.piecesNeeded); }, 0));
         s.innerHTML = '<div class="h">Payment summary</div><div class="row"><span>Items (pieces)</span><b>' + pcs + '</b></div><div class="row"><span>Subtotal</span><b>' + money(list) + '</b></div>' +
-            '<div class="row"><span>Discount</span><b>' + money(Math.max(0, list - total)) + '</b></div><div class="grand"><span>Total to pay</span><b>' + money(total) + '</b></div>';
+            '<div class="row"><span>Discount</span><b>' + money(Math.max(0, list - total)) + '</b></div>' + vatRow() + '<div class="grand"><span>Total to pay</span><b>' + money(total) + '</b></div>';
         el('wdsp-bt').textContent = money(total);
         var d = el('wdsp-done'); if (d) d.textContent = policy().showPay ? 'Complete sale' : 'Send to cashier';
         document.querySelectorAll('.wdsp-bar [data-act="method"]').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-m') === P.method); });
@@ -305,11 +319,14 @@
         var it = P.items[l.id], us = it ? unitsOf(it) : [], u = us.filter(function (x) { return x.name === lineUnit(l); })[0] || us[0];
         if (!it || !u) { if (act === 'del') { currentCart.splice(i, 1); rCart(); } return; }
         var qty = l.qty, disc = num(l.discountPct), step = u.weight ? 0.5 : 1;
-        if (act === 'unit') { u = us[parseInt(val, 10)] || u; }
+        if (act === 'unit') {
+            u = us[parseInt(val, 10)] || u;
+            if (l.promoAuto && typeof window.wdspPromoFor === 'function') { var pr2 = window.wdspPromoFor(l.id, it, u); disc = pr2 ? pr2.pct : 0; l.promoName = pr2 ? pr2.name : ''; if (!pr2) l.promoAuto = false; }
+        }
         else if (act === 'inc') qty = r2(qty + step);
         else if (act === 'dec') qty = r2(qty - step);
         else if (act === 'qty') qty = r2(num(val));
-        else if (act === 'disc') disc = Math.min(100, Math.max(0, num(val)));
+        else if (act === 'disc') { disc = Math.min(100, Math.max(0, num(val))); l.promoAuto = false; l.promoName = ''; }
         if (qty <= 0) { currentCart.splice(i, 1); rCart(); return; }
         if (cartPieces(l.id, i) + u.factor * qty > avail(it) + 1e-9) { lowMsg(it, l.id, 0, i); rCart(); return; }
         setLine(l, it, u, qty, disc); rCart();
@@ -826,6 +843,7 @@
             '.wdsp-kp{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:14px}.wdsp-kp .k{background:#fff;border:1px solid #dbe3ee;border-radius:12px;padding:14px;border-top:3px solid #1d4ed8}',
             '.wdsp-kp .l{font-size:12px;font-weight:700;color:#64748b}.wdsp-kp .v{font-size:26px;font-weight:900;color:#0b1f4d;margin-top:4px}.wdsp-kp .n{font-size:12px;color:#64748b;margin-top:2px}',
             '#wdsp-home .ql{display:flex;gap:8px;flex-wrap:wrap}#wdsp-home .ql button{width:auto;margin:0;padding:10px 14px;border:1px solid #cbd5e1;background:#f8fafc;border-radius:9px;font-weight:700;cursor:pointer;display:inline-block}',
+            '.wdsp-promo{font-size:11px;color:#b45309;font-weight:700}',
             /* units editor */
             '.wdsp-ub{border:1px solid #bfdbfe;background:#f5f9ff;border-radius:10px;padding:10px;margin-bottom:12px}.wdsp-ub .t{font-weight:800;font-size:13px;color:#0b1f4d}.wdsp-ub .s{font-size:11px;color:#475569;margin:3px 0 6px;line-height:1.5}',
             '.wdsp-ur{display:grid;grid-template-columns:1.1fr .7fr 1fr 1fr 28px;gap:5px;margin-bottom:5px;align-items:center}.wdsp-ur.hd{font-size:10px;font-weight:700;color:#475569}',
@@ -846,5 +864,12 @@
         document.head.appendChild(s);
     }
 
-    console.log('Wise Decision supermarket-pro-patch.js v1 (Stage 1) loaded');
+    // hooks used by supermarket-stage2-patch.js
+    window.wdspUnitsOf = unitsOf; window.wdspBreakdown = breakdown; window.wdspCloseCam = closeCam;
+    window.wdspStop = function () { if (P.on) stopCheckout(); };
+    window.wdspRefresh = function () { if (P.on) rSum(); };
+    window.wdspSetView = function (v) { P.view = v; ensureNav(); };
+    window.wdspAddWhenReady = function (id, ui) { var n = 0; (function t() { if (P.items[id]) { addLine(id, ui || 0, 1); return; } if (++n < 20) setTimeout(t, 150); })(); };
+
+    console.log('Wise Decision supermarket-pro-patch.js v3 (Stage 1 + hooks for Stage 2 and 3) loaded');
 })();
