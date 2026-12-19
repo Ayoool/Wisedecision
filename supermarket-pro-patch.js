@@ -710,6 +710,8 @@
             decorateInv(ws);
             if (!P.on && P.view === 'pos-view' && ws.querySelector('#pos-product-select')) { startCheckout(); return; }
             if (el('dash-today-sales') && ws.contains(el('dash-today-sales')) && !el('wdsp-home')) mountDash(ws);
+            // other patches (e.g. dashboard-home-patch) draw their own dashboard after ours: keep it hidden
+            if (el('wdsp-home') && el('wdsp-home').parentNode === ws) Array.prototype.forEach.call(ws.children, function (c) { if (c.id !== 'wdsp-home' && c.style.display !== 'none') c.style.display = 'none'; });
         });
     }
     var tm = null;
@@ -818,6 +820,7 @@
             '.wdsp-cam .fr{position:absolute;left:50%;top:42%;width:84%;max-width:380px;height:130px;transform:translate(-50%,-50%);border:3px solid #22c55e;border-radius:14px;box-shadow:0 0 0 9999px rgba(0,0,0,.35)}',
             '.wdsp-cam .stt{position:absolute;left:0;right:0;bottom:0;padding:16px;color:#e2e8f0;text-align:center;font-weight:700;font-size:14px;background:linear-gradient(#0000,#000d)}',
             /* dashboard */
+            '#workspace-content:has(> #wdsp-home) > :not(#wdsp-home){display:none!important}',
             '#wdsp-home .wdsp-dh{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:14px}#wdsp-home h2{margin:2px 0;font-size:26px;color:#0b1f4d}#wdsp-home .sub{font-size:12px;color:#64748b}',
             '#wdsp-home .go{width:auto;margin:0;padding:12px 22px;border:none;border-radius:10px;background:#1d4ed8;color:#fff;font-weight:800;font-size:14px;cursor:pointer;display:inline-block}',
             '.wdsp-kp{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:14px}.wdsp-kp .k{background:#fff;border:1px solid #dbe3ee;border-radius:12px;padding:14px;border-top:3px solid #1d4ed8}',
