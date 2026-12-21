@@ -109,6 +109,20 @@
     // ---------- sidebar: add Business Health (after Reports) and PAYROLL (before Settings) ----------
     function verticalMode() { return /\bwdv-/.test(document.body.className || ''); }
 
+    // Other patches also arrange the sidebar. To avoid a tug-of-war with them (buttons jumping back and forth):
+    //   - a button is only moved when it is really in the wrong place (not "exactly adjacent")
+    //   - if the buttons keep being moved back, this patch stops moving them for a minute
+    var moveLog = [], frozenUntil = 0;
+    function isBefore(a, b) { return !!(a.parentNode && a.parentNode === b.parentNode && (a.compareDocumentPosition(b) & 4)); }   // b comes after a
+    function safeMove(fn) {
+        var now = Date.now();
+        if (now < frozenUntil) return;
+        moveLog = moveLog.filter(function (t) { return now - t < 3000; });
+        if (moveLog.length >= 3) { frozenUntil = now + 60000; console.warn('[business-health-payroll] sidebar order keeps changing; leaving the buttons where they are'); return; }
+        moveLog.push(now);
+        fn();
+    }
+
     function decorateSidebar(roleName) {
         var side = document.querySelector('.sidebar');
         if (!side) return;
@@ -123,7 +137,7 @@
         var settings = side.querySelector('button[onclick*="settings-view"]');
         var logoutBtn = side.querySelector('button[onclick*="logout"]');
 
-        // BUSINESS HEALTH, immediately after Reports
+        // BUSINESS HEALTH: after Reports
         var hb = el('wdbh-sidebar-btn');
         if (!hb) {
             hb = document.createElement('button');
@@ -134,14 +148,14 @@
         }
         var rep = side.querySelector('button[onclick*="reports-view"]');
         if (rep) {
-            if (hb.previousElementSibling !== rep || hb.parentNode !== rep.parentNode) rep.parentNode.insertBefore(hb, rep.nextSibling);
+            if (!isBefore(rep, hb)) safeMove(function () { rep.parentNode.insertBefore(hb, rep.nextSibling); });
         } else if (!hb.parentNode) {
             var anchor = settings || logoutBtn;
             if (anchor) anchor.parentNode.insertBefore(hb, anchor); else side.appendChild(hb);
         }
         if (hb.style.display !== want) hb.style.display = want;
 
-        // PAYROLL, immediately before Settings
+        // PAYROLL: before Settings
         var btn = el('wdpy-sidebar-btn');
         if (!btn) {
             btn = document.createElement('button');
@@ -151,7 +165,7 @@
             btn.textContent = '💰 PAYROLL';
         }
         if (settings) {
-            if (btn.nextElementSibling !== settings || btn.parentNode !== settings.parentNode) settings.parentNode.insertBefore(btn, settings);
+            if (!isBefore(btn, settings)) safeMove(function () { settings.parentNode.insertBefore(btn, settings); });
         } else if (!btn.parentNode) {
             if (logoutBtn) side.insertBefore(btn, logoutBtn); else side.appendChild(btn);
         }
@@ -1250,14 +1264,7 @@
     // =====================================================================
     // START-UP
     // =====================================================================
-    function start() {
-        var side = document.querySelector('.sidebar');
-        if (side) {
-            var t = null;
-            new MutationObserver(function () { if (t) return; t = setTimeout(function () { t = null; try { decorateSidebar(); } catch (e) {} }, 60); }).observe(side, { childList: true });
-        }
-        try { decorateSidebar(); } catch (e) {}
-    }
+    function start() { try { decorateSidebar(); } catch (e) {} }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
     window.addEventListener('load', function () { try { decorateSidebar(); } catch (e) {} });
 
