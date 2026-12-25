@@ -26,12 +26,10 @@ console.log("Wise Decision settings-modern-patch.js — v3 loaded");
 (function () {
     var LS_THEME = 'wdsm_theme', LS_ACCENT = 'wdsm_accent', LS_DETAILS = 'wdsm_details_';
     var TABS = [
-            var TABS = [
         { id: 'profile',  label: 'Profile',    icon: '👤' },
         { id: 'business', label: 'Business',   icon: '🏪' },
         { id: 'receipt',  label: 'Receipts',   icon: '🧾' },
         { id: 'alerts',   label: 'Alerts',     icon: '🔔' },
-        { id: 'directory', label: 'Online Visibility', icon: '🌍' },
         { id: 'theme',    label: 'Appearance', icon: '🎨' },
         { id: 'account',  label: 'Account',    icon: '🔐' }
     ];
@@ -145,7 +143,7 @@ console.log("Wise Decision settings-modern-patch.js — v3 loaded");
             // search mode + theme tab + save bar
             '#workspace-content[data-wdsm-searching] [data-wdsm-tab]:not(.wdsm-miss){display:block !important;}',
             '#workspace-content[data-wdsm-searching] [data-wdsm-tab].wdsm-miss{display:none !important;}',
-            ['directory', 'receipt', 'alerts', 'theme', 'account']  .map(function (t) { return '#workspace-content[data-wdsm-active="' + t + '"]:not([data-wdsm-searching]) #wdss-bar'; }).join(',') + '{display:none !important;}',
+            ['receipt', 'alerts', 'theme', 'account'].map(function (t) { return '#workspace-content[data-wdsm-active="' + t + '"]:not([data-wdsm-searching]) #wdss-bar'; }).join(',') + '{display:none !important;}',
             '#wdss-bar #wdss-save{background:linear-gradient(135deg,var(--wdsm-brand) 0%,#0f172a 160%) !important;box-shadow:0 10px 24px rgba(2,132,199,.35) !important;}',
             '#wdss-bar[data-dirty="1"]::before{content:"● Unsaved changes";display:block;text-align:center;margin:0 auto 6px;width:max-content;background:#fef3c7;color:#92400e;border-radius:99px;padding:4px 12px;font:800 12px system-ui,sans-serif;}',
             hideRules,
