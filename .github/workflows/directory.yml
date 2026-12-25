@@ -1,0 +1,26 @@
+name: Build business directory
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 */3 * * *'
+permissions:
+  contents: write
+  pages: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node directory/build.mjs
+      - run: |
+          git config user.name "directory-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add -A directory
+          git diff --cached --quiet || (git commit -m "Update business directory" && git push)
+      # commits made by a workflow do not rebuild GitHub Pages on their own
+      - run: gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"
+        env:
+          GH_TOKEN: ${{ github.token }}
