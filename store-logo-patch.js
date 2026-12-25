@@ -1,17 +1,23 @@
-// ==================== WISE DECISION STORE LOGO PATCH (v2.1) ====================
+// ==================== WISE DECISION STORE LOGO PATCH (v2.2) ====================
 // Load AFTER all other patches, just before </body>.
 //
 // v2:   Added a per-store "Show logo on receipts" toggle. Each store owner can
 //       keep their logo uploaded but hide it from printed receipts.
 //       Default = ON, so existing stores keep their logos.
 // v2.1: Receipt logo made smaller (max 60 x 30 px) to save paper.
+// v2.2: Every uploaded logo is now saved as a 512 x 512 px SQUARE image.
+//       The picture is fitted inside the square (never stretched or cropped) on a white background.
+//       PNG is used when it is small enough, otherwise JPG, so it stays light in the database.
+//       Receipt logo box is now square (max 56 x 56 px) so a square logo is not printed tiny.
+//       Logos uploaded before v2.2 are left as they are until you upload again.
 
-console.log("Wise Decision store-logo-patch.js — v2.1 loaded");
+console.log("Wise Decision store-logo-patch.js — v2.2 loaded");
 
 // ---------- CONFIG ----------
-var WDL_MAX_DIM = 400;
-var WDL_QUALITY = 0.85;
-var WDL_MAX_BYTES = 150000;
+var WDL_SIZE = 512;                 // final logo is WDL_SIZE x WDL_SIZE pixels
+var WDL_MAX_UPSCALE = 2;            // small images are enlarged at most 2x (tiny logos would look blurry)
+var WDL_MAX_BYTES = 150000;         // upload limit is WDL_MAX_BYTES * 4 (about 600 KB)
+var WDL_MAX_CHARS = 200000;         // above this the saved text is too big for PNG, so JPG is used
 
 // ---------- HELPERS ----------
 function wdlEl(id) { return document.getElementById(id); }
@@ -89,7 +95,7 @@ window.wdSaveShowLogo = function (val) {
         });
 };
 
-// ---------- PROCESS FILE ----------
+// ---------- PROCESS FILE -> 512 x 512 SQUARE ----------
 function wdLogoProcessFile(file) {
     return new Promise(function (resolve, reject) {
         if (!file) return reject(new Error('No file selected.'));
@@ -104,18 +110,32 @@ function wdLogoProcessFile(file) {
                 try {
                     var w = img.naturalWidth || img.width;
                     var h = img.naturalHeight || img.height;
-                    if (!w || !h) return reject(new Error('Image has no dimensions.'));
-                    var scale = Math.min(1, WDL_MAX_DIM / Math.max(w, h));
-                    var nw = Math.max(1, Math.round(w * scale));
-                    var nh = Math.max(1, Math.round(h * scale));
+                    if (!w || !h) { w = WDL_SIZE; h = WDL_SIZE; }          // SVG files without a size
+
+                    var S = WDL_SIZE;
                     var canvas = document.createElement('canvas');
-                    canvas.width = nw; canvas.height = nh;
+                    canvas.width = S; canvas.height = S;
                     var ctx = canvas.getContext('2d');
+
+                    // white square
                     ctx.fillStyle = '#ffffff';
-                    ctx.fillRect(0, 0, nw, nh);
-                    ctx.drawImage(img, 0, 0, nw, nh);
-                    var dataUrl = canvas.toDataURL('image/jpeg', WDL_QUALITY);
-                    if (dataUrl.length > 200000) dataUrl = canvas.toDataURL('image/jpeg', 0.65);
+                    ctx.fillRect(0, 0, S, S);
+
+                    // fit the picture inside the square, centred (no stretching, no cropping)
+                    var scale = Math.min(S / w, S / h, WDL_MAX_UPSCALE);
+                    var dw = Math.max(1, Math.round(w * scale));
+                    var dh = Math.max(1, Math.round(h * scale));
+                    var dx = Math.round((S - dw) / 2);
+                    var dy = Math.round((S - dh) / 2);
+                    ctx.imageSmoothingEnabled = true;
+                    try { ctx.imageSmoothingQuality = 'high'; } catch (q) {}
+                    ctx.drawImage(img, dx, dy, dw, dh);
+
+                    // PNG keeps flat logos sharp; fall back to JPG if the PNG is too heavy
+                    var dataUrl = canvas.toDataURL('image/png');
+                    if (dataUrl.length > WDL_MAX_CHARS) dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+                    if (dataUrl.length > WDL_MAX_CHARS) dataUrl = canvas.toDataURL('image/jpeg', 0.7);
+                    if (dataUrl.length > WDL_MAX_CHARS * 1.3) dataUrl = canvas.toDataURL('image/jpeg', 0.5);
                     resolve(dataUrl);
                 } catch (err) { reject(err); }
             };
@@ -143,7 +163,7 @@ function wdLogoInjectSettingsUI() {
     card.style.cssText = 'max-width: 600px; margin: 20px 0; padding: 25px; background: #ffffff; border-radius: var(--radius); border: 1px solid #eef2f7; box-shadow: 0 6px 18px rgba(15,23,42,0.06);';
     card.innerHTML =
         '<h3 style="margin-top: 0; margin-bottom: 10px; color: #1e293b; border-bottom: 2px solid #f1f5f9; padding-bottom: 10px; font-size: 16px;">🏪 Store Logo</h3>' +
-        '<p style="font-size: 12px; color: #64748b; margin: 0 0 14px 0;">Upload your shop logo. It will appear at the top of every receipt. Recommended: square or wide image, at least 200 pixels, white background.</p>' +
+        '<p style="font-size: 12px; color: #64748b; margin: 0 0 14px 0;">Upload your shop logo. It will appear at the top of every receipt. Recommended: square image (512 × 512 px) in PNG or JPG. Any other shape is fitted into a 512 × 512 square automatically.</p>' +
         '<div id="wd-logo-preview" style="text-align:center; padding: 20px; background:#f8fafc; border:1px dashed #cbd5e1; border-radius:10px; margin-bottom: 12px; min-height: 100px; display:flex; align-items:center; justify-content:center;">' +
             '<span style="color:#94a3b8; font-size: 12px;">No logo uploaded yet</span>' +
         '</div>' +
@@ -180,7 +200,7 @@ function wdLogoRefreshPreview() {
         var btn = wdlEl('wd-logo-remove-btn');
         var toggle = wdlEl('wd-logo-show-toggle');
         if (dataUrl) {
-            box.innerHTML = '<img src="' + dataUrl + '" alt="Logo" style="max-width: 220px; max-height: 120px; object-fit: contain; background:#fff; padding:6px; border-radius:6px; border:1px solid #e2e8f0;">';
+            box.innerHTML = '<img src="' + dataUrl + '" alt="Logo" style="width: 160px; height: 160px; max-width: 100%; object-fit: contain; background:#fff; padding:6px; border-radius:10px; border:1px solid #e2e8f0;">';
             if (btn) btn.style.display = 'inline-block';
         } else {
             box.innerHTML = '<span style="color:#94a3b8; font-size: 12px;">No logo uploaded yet</span>';
@@ -203,7 +223,7 @@ window.wdLogoFileSelected = function (input) {
         // Auto-enable the toggle when a new logo is uploaded
         return window.wdSaveShowLogo(true);
     }).then(function () {
-        if (status) { status.textContent = '✅ Logo saved.'; status.style.color = '#16a34a'; }
+        if (status) { status.textContent = '✅ Logo saved (512 × 512).'; status.style.color = '#16a34a'; }
         wdLogoRefreshPreview();
         input.value = '';
         setTimeout(function () { if (status) status.textContent = ''; }, 2500);
@@ -268,7 +288,7 @@ function wdLogoInjectIntoReceipts() {
 
             var img = document.createElement('img');
             img.className = 'wd-receipt-logo';
-            img.style.cssText = 'display:block; margin: 0 auto 3px auto; max-width: 60px; max-height: 30px; object-fit: contain;';
+            img.style.cssText = 'display:block; margin: 0 auto 3px auto; max-width: 56px; max-height: 56px; object-fit: contain;';
             img.alt = '';
 
             if (t.anchor && wdlEl(t.anchor)) {
