@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wise Decision Business Directory: find businesses near you</title>
+<meta name="description" content="Search pharmacies, supermarkets, restaurants, phone dealers and other businesses by name, category, city or state.">
+<link rel="stylesheet" href="style.css">
+</head><body>
+<header><a href="./">Wise Decision Business Directory</a></header>
+<main>
+<h1>Find a business near you</h1>
+<input id="q" type="search" placeholder="Name, category, city or state" aria-label="Search businesses">
+<nav id="cats" aria-label="Categories"></nav>
+<h2 id="heading">Recently listed</h2>
+<ul id="out"><li>Loading businesses…</li></ul>
+</main>
+<footer>Powered by Wise Decision Software.</footer>
+<script>
+let all = [];
+const el = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
+function show() {
+  const words = q.value.toLowerCase().split(/\s+/).filter(Boolean);
+  const found = all.filter(b => words.every(w => `${b.name} ${b.category} ${b.city} ${b.state}`.toLowerCase().includes(w)));
+  heading.textContent = words.length ? `${found.length} found` : 'Recently listed';
+  out.replaceChildren(...found.slice(0, 50).map(b => {
+    const li = el('li', ''), a = el('a', b.name);
+    a.href = `business/${b.slug}/`;
+    li.append(a, el('span', [b.category, b.city, b.state].filter(Boolean).join(', ')));
+    return li;
+  }));
+  if (!found.length) out.append(el('li', 'No business matches yet. Try a city or category.'));
+}
+fetch('listings.json').then(r => r.json()).then(list => {
+  all = list.sort((a, b) => b.created - a.created);
+  cats.replaceChildren(...[...new Set(all.map(b => b.category))].sort().map(c => {
+    const btn = el('button', c);
+    btn.onclick = () => { q.value = c; show(); };
+    return btn;
+  }));
+  q.oninput = show;
+  show();
+}).catch(() => out.replaceChildren(el('li', 'Businesses could not load. Refresh to try again.')));
+</script>
+</body></html>
