@@ -1,4 +1,4 @@
-// ==================== WISE DECISION SETTINGS: NEW LOOK (v2) ====================
+// ==================== WISE DECISION SETTINGS: NEW LOOK (v3) ====================
 // Load LAST in app.html (after settings-save-patch.js).
 //
 // SAFE BY DESIGN: your existing settings cards (profile, store logo, payment mode, PIN, etc.) are NOT rebuilt.
@@ -15,9 +15,13 @@
 //   - Business tab: default low-stock level for NEW products
 //   - Alerts tab: stock/expiry alerts switch (daily summary + pending payment flags are saved, see wdPref())
 //   - Account tab: signed-in email, change password, reset link, subscription, log out
+//   - v3: the Store Logo card (store-logo-patch.js) and the "How do you take payment?" card (pos-mode-patch.js)
+//         are now built natively in this layout. They still use those patches' own functions
+//         (wdLogoProcessFile, wdSaveStoreLogo, wdGetShowLogo, wdpSaveMode ...), so behaviour is identical.
+//         The old cards stay in the page, hidden, so nothing in those patches breaks.
 //   - "Save all changes" bar shows a "● Unsaved changes" flag when you edit something
 
-console.log("Wise Decision settings-modern-patch.js — v2 loaded");
+console.log("Wise Decision settings-modern-patch.js — v3 loaded");
 
 (function () {
     var LS_THEME = 'wdsm_theme', LS_ACCENT = 'wdsm_accent', LS_DETAILS = 'wdsm_details_';
@@ -118,6 +122,19 @@ console.log("Wise Decision settings-modern-patch.js — v2 loaded");
             '.wdsm-sws button.on{border-color:#fff;outline:3px solid var(--wdsm-brand);}',
             '.wdsm-btn.sec{background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;}',
             '.wdsm-btn.red{background:#dc2626;}',
+            '.wdsm-logo-prev{display:flex;align-items:center;justify-content:center;min-height:120px;background:#f8fafc;border:1px dashed #cbd5e1;border-radius:16px;padding:16px;margin-bottom:10px;color:#94a3b8;font:600 13px system-ui,sans-serif;}',
+            '.wdsm-logo-prev img{width:160px;height:160px;max-width:100%;object-fit:contain;background:#fff;border-radius:14px;border:1px solid #e2e8f0;padding:6px;}',
+            '.wdsm-hint{margin:0 0 14px;font:500 12px system-ui,sans-serif;color:#64748b;}',
+            '.wdsm-btnrow{display:flex;gap:10px;margin-bottom:6px;}',
+            '.wdsm-opt{display:block;border:2px solid #e2e8f0;border-radius:16px;padding:14px 16px;margin-bottom:10px;cursor:pointer;}',
+            '.wdsm-opt b{display:block;font:800 15px system-ui,sans-serif;color:#0f172a;margin-bottom:4px;}',
+            '.wdsm-opt span{font:500 13px system-ui,sans-serif;color:#64748b;}',
+            '.wdsm-opt.on{border-color:var(--wdsm-brand);background:#f1f5f9;}',
+            'body.wdsm-dark .wdsm-logo-prev{background:#1f1f22;border-color:#33333a;}',
+            'body.wdsm-dark .wdsm-opt{border-color:#2a2a2d;}',
+            'body.wdsm-dark .wdsm-opt b{color:#f1f5f9;}',
+            'body.wdsm-dark .wdsm-opt span,body.wdsm-dark .wdsm-hint{color:#94a3b8;}',
+            'body.wdsm-dark .wdsm-opt.on{background:#212123;border-color:var(--wdsm-brand);}',
             'textarea.wdsm-input{resize:vertical;font-family:inherit;}',
             '.wdsm-acc{display:flex;align-items:center;gap:10px;background:#f1f5f9;border:1px solid #e2e8f0;border-radius:14px;padding:12px 14px;margin-bottom:6px;font:700 14px system-ui,sans-serif;color:#0f172a;word-break:break-all;}',
             'body.wdsm-no-stock #wdsa-badge,body.wdsm-no-stock #workspace-content .alert-card-box{display:none !important;}',
@@ -130,6 +147,19 @@ console.log("Wise Decision settings-modern-patch.js — v2 loaded");
             '#wdss-bar #wdss-save{background:linear-gradient(135deg,var(--wdsm-brand) 0%,#0f172a 160%) !important;box-shadow:0 10px 24px rgba(2,132,199,.35) !important;}',
             '#wdss-bar[data-dirty="1"]::before{content:"● Unsaved changes";display:block;text-align:center;margin:0 auto 6px;width:max-content;background:#fef3c7;color:#92400e;border-radius:99px;padding:4px 12px;font:800 12px system-ui,sans-serif;}',
             hideRules,
+            // ---- full takeover: old cards hidden/normalised so the whole page has ONE look ----
+            '#workspace-content [data-wdsm-legacy]{display:none !important;}',
+            '#workspace-content > [data-wdsm-tab]{background:#fff !important;border:1px solid #e5e7eb !important;border-radius:22px !important;padding:22px !important;margin:0 0 16px !important;box-shadow:none !important;max-width:640px !important;}',
+            '#workspace-content > [data-wdsm-tab] h3:not(.wdsm-title){margin:0 0 8px !important;padding:0 !important;border:none !important;font-size:18px !important;font-weight:800 !important;color:#0f172a;}',
+            '#workspace-content #wdsm-tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;overflow:visible;background:#fff;border:1px solid #e5e7eb;border-radius:22px;padding:8px;margin:0 0 16px;max-width:640px;}',
+            '#workspace-content #wdsm-tabs button{justify-content:center;padding:13px 8px;border:1px solid transparent;border-radius:14px;background:transparent;color:#64748b;font:700 15px system-ui,sans-serif;box-shadow:none;}',
+            '#workspace-content #wdsm-tabs button.on{background:#f1f5f9;border-color:var(--wdsm-brand);color:var(--wdsm-brand);box-shadow:none;}',
+            '#wdsm-search input{border-radius:16px;}',
+            'body.wdsm-dark #workspace-content > [data-wdsm-tab]{background:#161617 !important;border-color:#2a2a2d !important;}',
+            'body.wdsm-dark #workspace-content > [data-wdsm-tab] h3:not(.wdsm-title){color:#f1f5f9 !important;}',
+            'body.wdsm-dark #workspace-content #wdsm-tabs{background:#161617;border-color:#2a2a2d;}',
+            'body.wdsm-dark #workspace-content #wdsm-tabs button:not(.on){background:transparent;border-color:transparent;color:#94a3b8;}',
+            'body.wdsm-dark #workspace-content #wdsm-tabs button.on{background:#212123;}',
             // PIN login is no longer used (email + password now): hide the Change PIN card everywhere
             '#workspace-content [data-wdsm-tab="security"],#workspace-content #settings-pin-change-section{display:none !important;}',
             // dark
@@ -589,6 +619,138 @@ console.log("Wise Decision settings-modern-patch.js — v2 loaded");
         applyReceipts(p);
     }
 
+    // ---------- NATIVE PROFILE CARD (replaces the old "Business Profile Settings" card) ----------
+    // The old card stays in the page (hidden) because the app's save code reads its fields.
+    // These new fields copy what you type into the old ones, and copy the saved values back.
+    var PROFILE_MAP = [['settings-store-name', 'wdsm-bn'], ['settings-store-phone', 'wdsm-bp'], ['settings-store-address', 'wdsm-ba']];
+    function buildNativeProfile() {
+        var c = mkCard('wdsm-basic-card', 'profile',
+            '<h3 class="wdsm-title">🏢 Basic Information</h3><p class="wdsm-sub">Your business identity</p>' +
+            '<label class="wdsm-label" style="margin-top:0">Business Name *</label><input class="wdsm-input" id="wdsm-bn" type="text" placeholder="Enter business name">' +
+            '<label class="wdsm-label">Phone Number</label><input class="wdsm-input" id="wdsm-bp" type="text" inputmode="tel" placeholder="Enter phone number"><div id="wdsm-bp-msg"></div>' +
+            '<label class="wdsm-label">Business Address</label><textarea class="wdsm-input" id="wdsm-ba" rows="3" placeholder="Enter full address"></textarea>');
+        PROFILE_MAP.forEach(function (m) {
+            c.querySelector('#' + m[1]).addEventListener('input', function () {
+                var o = $(m[0]);
+                if (!o) return;
+                o.value = this.value;
+                this.setAttribute('data-lo', o.value);
+                o.dispatchEvent(new Event('input', { bubbles: true }));
+                if (m[1] === 'wdsm-bp') phoneHint('wdsm-bp', 'wdsm-bp-msg');
+                updateHero();
+            });
+        });
+        return c;
+    }
+    function syncProfile() {
+        PROFILE_MAP.forEach(function (m) {
+            var o = $(m[0]), n = $(m[1]);
+            if (!o || !n) return;
+            if (o.value !== n.getAttribute('data-lo')) {
+                if (document.activeElement !== n) n.value = o.value;
+                n.setAttribute('data-lo', o.value);
+            }
+        });
+        phoneHint('wdsm-bp', 'wdsm-bp-msg');
+    }
+
+    // ---------- NATIVE STORE LOGO CARD (uses store-logo-patch.js functions) ----------
+    var lastLogoKey = null;
+    function logoCanEdit() { try { return typeof wdlCanEdit === 'function' ? wdlCanEdit() : true; } catch (e) { return true; } }
+    function logoStatus(text, color) { var m = $('wdsm-logo-status'); if (m) { m.style.color = color || '#64748b'; m.textContent = text || ''; } }
+    function logoReady() { return typeof window.wdSaveStoreLogo === 'function' && typeof window.wdGetStoreLogo === 'function' && typeof wdLogoProcessFile === 'function'; }
+    function buildLogoCard() {
+        var can = logoCanEdit();
+        var c = mkCard('wdsm-logo-card', 'profile',
+            '<h3 class="wdsm-title">🏪 Store Logo</h3><p class="wdsm-sub">Shown at the top of your printed receipts</p>' +
+            '<div id="wdsm-logo-prev" class="wdsm-logo-prev"><span>No logo uploaded yet</span></div>' +
+            '<p class="wdsm-hint">Recommended: square image (512 × 512 px) in PNG or JPG. Any other shape is fitted into a 512 × 512 square automatically.</p>' +
+            (can
+                ? '<input type="file" id="wdsm-logo-file" accept="image/*" style="display:none">' +
+                  '<div class="wdsm-btnrow"><button class="wdsm-btn" id="wdsm-logo-up" type="button" style="flex:1;margin-top:0;">📤 Upload Logo</button>' +
+                  '<button class="wdsm-btn red" id="wdsm-logo-rm" type="button" style="width:auto;margin-top:0;display:none;">🗑 Remove</button></div>' +
+                  trow('wdsm-t-showlogo', 'Show logo on printed receipts', "If turned off, the logo stays saved here but won't appear on receipts.")
+                : '<p class="wdsm-sub">Only Admin or Manager can change the logo.</p>') +
+            '<div id="wdsm-logo-status" style="margin-top:8px;font:600 13px system-ui,sans-serif;"></div>');
+        if (can) {
+            c.querySelector('#wdsm-logo-up').onclick = function () { $('wdsm-logo-file').click(); };
+            c.querySelector('#wdsm-logo-file').onchange = function () {
+                var inp = this, f = inp.files && inp.files[0];
+                if (!f) return;
+                if (!logoReady()) { logoStatus('Logo tools are not loaded.', '#dc2626'); return; }
+                logoStatus('Processing image…');
+                wdLogoProcessFile(f).then(function (d) { logoStatus('Saving…'); return window.wdSaveStoreLogo(d); })
+                    .then(function () { return window.wdSaveShowLogo(true); })
+                    .then(function () { logoStatus('✅ Logo saved (512 × 512).', '#16a34a'); lastLogoKey = null; refreshLogoCard(); inp.value = ''; setTimeout(function () { logoStatus(''); }, 2500); })
+                    .catch(function (e) { logoStatus('✕ ' + ((e && e.message) || 'Upload failed.'), '#dc2626'); });
+            };
+            c.querySelector('#wdsm-logo-rm').onclick = function () {
+                if (!logoReady()) return;
+                if (!confirm('Remove the store logo? It will be removed from all future receipts (past receipts already printed are not affected).')) return;
+                logoStatus('Removing…');
+                window.wdRemoveStoreLogo().then(function () { logoStatus('✅ Logo removed.', '#16a34a'); lastLogoKey = null; refreshLogoCard(); setTimeout(function () { logoStatus(''); }, 2500); })
+                    .catch(function (e) { logoStatus('✕ ' + ((e && e.message) || 'Remove failed.'), '#dc2626'); });
+            };
+            c.querySelector('#wdsm-t-showlogo').onclick = function () {
+                var b = this, want = !b.classList.contains('on');
+                if (typeof window.wdSaveShowLogo !== 'function') return;
+                window.wdSaveShowLogo(want).then(function () {
+                    b.classList.toggle('on', want);
+                    logoStatus(want ? '✅ Logo will show on receipts.' : '✅ Logo hidden from receipts.', '#16a34a');
+                    setTimeout(function () { logoStatus(''); }, 2500);
+                }).catch(function (e) { logoStatus('✕ ' + ((e && e.message) || 'Save failed.'), '#dc2626'); });
+            };
+        }
+        return c;
+    }
+    function refreshLogoCard() {
+        var prev = $('wdsm-logo-prev');
+        if (!prev || !logoReady() || !storeId()) return;
+        Promise.all([window.wdGetStoreLogo(storeId()), window.wdGetShowLogo(storeId())]).then(function (r) {
+            var data = r[0], show = r[1];
+            var key = (data ? data.length + ':' + data.slice(-40) : 'none') + '|' + show;
+            if (key === lastLogoKey || !$('wdsm-logo-prev')) return;
+            lastLogoKey = key;
+            var box = $('wdsm-logo-prev');
+            if (data) { box.innerHTML = '<img alt="Logo">'; box.firstChild.src = data; }
+            else box.innerHTML = '<span>No logo uploaded yet</span>';
+            var rm = $('wdsm-logo-rm'); if (rm) rm.style.display = data ? 'inline-block' : 'none';
+            var t = $('wdsm-t-showlogo'); if (t) t.classList.toggle('on', !!show);
+        }).catch(function () {});
+    }
+
+    // ---------- NATIVE PAYMENT-MODE CARD (uses pos-mode-patch.js: wdpSaveMode) ----------
+    // The old card's two radio buttons stay in the page (hidden). Choosing an option here ticks the matching
+    // radio, and Save runs the original wdpSaveMode() so the saving, messages and Firebase path are unchanged.
+    function legacyRadios() { return document.querySelectorAll('#wdp-settings-card input[name="wdp-mode"]'); }
+    function buildPayCard() {
+        var c = mkCard('wdsm-pay-card', 'business',
+            '<h3 class="wdsm-title">💳 How do you take payment?</h3><p class="wdsm-sub">Choose how sales are paid at this store</p>' +
+            '<div class="wdsm-opt" data-v="accountant"><b>With an Accountant</b><span>Cashiers send each order to the Accountant, who takes the payment and prints the receipt.</span></div>' +
+            '<div class="wdsm-opt" data-v="direct"><b>At the till (no accountant)</b><span>Staff take the payment and print the receipt themselves, right from the POS.</span></div>' +
+            '<button class="wdsm-btn" id="wdsm-pay-save" type="button">Save</button>');
+        Array.prototype.forEach.call(c.querySelectorAll('.wdsm-opt'), function (o) {
+            o.onclick = function () {
+                var v = o.getAttribute('data-v');
+                Array.prototype.forEach.call(legacyRadios(), function (r) { r.checked = (r.value === v); });
+                refreshPayCard();
+                var bar = $('wdss-bar'); if (bar) bar.setAttribute('data-dirty', '1');
+            };
+        });
+        c.querySelector('#wdsm-pay-save').onclick = function () {
+            if (typeof wdpSaveMode === 'function') { wdpSaveMode(); var bar = $('wdss-bar'); if (bar) bar.removeAttribute('data-dirty'); }
+            else alert('Payment mode is not available right now.');
+        };
+        return c;
+    }
+    function refreshPayCard() {
+        var c = $('wdsm-pay-card');
+        if (!c) return;
+        var checked = null;
+        Array.prototype.forEach.call(legacyRadios(), function (r) { if (r.checked) checked = r.value; });
+        Array.prototype.forEach.call(c.querySelectorAll('.wdsm-opt'), function (o) { o.classList.toggle('on', o.getAttribute('data-v') === checked); });
+    }
+
     // ---------- TABS + SEARCH ----------
     function buildTabs() {
         var bar = document.createElement('div');
@@ -669,12 +831,39 @@ console.log("Wise Decision settings-modern-patch.js — v2 loaded");
         if (!$('wdsm-theme-card')) { w.appendChild(buildThemeCard()); refreshThemeCard(); }
         if (!$('wdsm-receipt-card')) { buildPrefCards(w); fillPrefsUI(); }
 
+        // hide the old profile card (kept in the page so the app can still save it) and show the new one in its place
+        var oldName = w.querySelector('#settings-store-name');
+        var oldCard = oldName;
+        while (oldCard && oldCard.parentElement !== w) oldCard = oldCard.parentElement;
+        if (oldCard && !/store logo/i.test(oldCard.textContent || '')) {
+            if (!oldCard.hasAttribute('data-wdsm-legacy')) { oldCard.setAttribute('data-wdsm-legacy', '1'); oldCard.removeAttribute('data-wdsm-tab'); }
+            if (!$('wdsm-basic-card')) { w.insertBefore(buildNativeProfile(), oldCard); }
+        }
+
+        // the store-logo and payment-mode cards (from store-logo-patch.js and pos-mode-patch.js): hide the old card, show the new one
+        [['wd-logo-card', buildLogoCard, 'wdsm-logo-card'], ['wdp-settings-card', buildPayCard, 'wdsm-pay-card']].forEach(function (x) {
+            var el = w.querySelector('#' + x[0]);
+            while (el && el.parentElement !== w) el = el.parentElement;
+            if (!el) return;
+            if (!el.hasAttribute('data-wdsm-legacy')) { el.setAttribute('data-wdsm-legacy', '1'); el.removeAttribute('data-wdsm-tab'); }
+            if (!$(x[2])) {
+                var before = (x[2] === 'wdsm-pay-card' && $('wdsm-low-card')) || el;
+                w.insertBefore(x[1](), before);
+            }
+        });
+        refreshLogoCard();
+        refreshPayCard();
+
         Array.prototype.forEach.call(w.children, function (el) {
             if (el.tagName === 'H2' || el.tagName === 'SCRIPT' || el.tagName === 'STYLE') return;
             if (el.id === 'wdsm-hero' || el.id === 'wdsm-search' || el.id === 'wdsm-tabs' || el.id === 'wdss-bar') return;
-            if (el.hasAttribute('data-wdsm-tab')) return;
+            if (el.hasAttribute('data-wdsm-tab') || el.hasAttribute('data-wdsm-legacy')) return;
             el.setAttribute('data-wdsm-tab', classify(el));
         });
+
+        var nb = $('wdsm-basic-card'), dcard = $('wdsm-details-card');
+        if (nb && dcard && nb.nextElementSibling !== dcard) nb.after(dcard);
+        syncProfile();
 
         var ph = $('settings-store-phone');
         if (ph && !ph.getAttribute('data-wdsm-hint')) {
