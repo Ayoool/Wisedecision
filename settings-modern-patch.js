@@ -28,8 +28,9 @@ console.log("Wise Decision settings-modern-patch.js — v3 loaded");
     var TABS = [
         { id: 'profile',  label: 'Profile',    icon: '👤' },
         { id: 'business', label: 'Business',   icon: '🏪' },
-        { id: 'receipt',  label: 'Receipts',   icon: '🧾' },
+        ['directory', 'receipt', 'alerts', 'theme', 'account']
         { id: 'alerts',   label: 'Alerts',     icon: '🔔' },
+        { id: 'directory', label: 'Online Visibility', icon: '🌍' },
         { id: 'theme',    label: 'Appearance', icon: '🎨' },
         { id: 'account',  label: 'Account',    icon: '🔐' }
     ];
