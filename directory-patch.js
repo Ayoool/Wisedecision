@@ -79,6 +79,7 @@
         form.appendChild(box);
         if (f[0] !== 'logoUrl') form.appendChild(input(f[0], f[1], l[f[0]] || posValue[f[0]]));
       });
+      var collect = extras(form, l, sid);
       $('wdsm-dir-save').onclick = function () {
         var d = { businessName: s.businessName || l.businessName, category: $('wdsm-dir-category').value, updatedAt: Date.now() };
         ['description','city','state','country'].forEach(function (k) { d[k] = $('wdsm-dir-' + k).value.trim(); });
@@ -86,6 +87,7 @@
           var v = f[0] === 'logoUrl' ? s.logo : $('wdsm-dir-' + f[0]).value.trim();
           d[f[0]] = $('wdsm-dir-show-' + f[0]).checked && v ? v : null;
         });
+        collect(d);
         if (!suspended) d.listingStatus = on.checked ? 'published' : 'hidden';
         listing(sid).update(d).then(function () { alert('✅ Saved'); })
           .catch(function (e) { alert('Not saved: ' + e.message); });
@@ -114,6 +116,41 @@
       });
       box.textContent = '👁 Page views\nToday: ' + (v[today] || 0) + '\nThis month: ' + month + '\nAll time: ' + total + (best ? '\nBusiest day: ' + best + ' (' + v[best] + ')' : '');
     }).catch(function () { box.textContent = 'Page views could not load.'; });
+  }
+  // Social links and branches. Returns a function that adds them to the saved profile.
+  function extras(form, l, sid) {
+    var saved = l.socialLinks || {}, rows = null;
+    var nets = ['Facebook', 'Instagram', 'TikTok', 'X'];
+    nets.forEach(function (n) { form.appendChild(input('social-' + n, n + ' page link (optional)', saved[n])); });
+    var box = document.createElement('div');
+    form.appendChild(box);
+    db('stores/' + sid + '/branches').once('value').then(function (s) {
+      var all = s.val() || {}, chosen = Object.values(l.branches || {});
+      rows = [];
+      Object.keys(all).forEach(function (k) {
+        var b = all[k] || {};
+        if (!b.name) return;
+        var item = { name: String(b.name), address: String(b.address || ''), phone: String(b.phone || '') };
+        var label = document.createElement('label'), tick = document.createElement('input');
+        label.className = 'wdsm-label'; tick.type = 'checkbox';
+        tick.checked = chosen.some(function (c) { return c.name === item.name; });
+        label.append(tick, ' Show branch: ' + item.name + (item.address ? ', ' + item.address : '') + (item.phone ? ', ' + item.phone : ''));
+        box.appendChild(label);
+        rows.push({ tick: tick, item: item });
+      });
+    }).catch(function () { box.textContent = 'Branches could not load.'; });
+    return function (d) {
+      var links = {};
+      nets.forEach(function (n) {
+        var u = $('wdsm-dir-social-' + n).value.trim();
+        if (u) links[n] = /^https?:\/\//i.test(u) ? u : 'https://' + u;
+      });
+      d.socialLinks = Object.keys(links).length ? links : null;
+      if (rows) {
+        var on = rows.filter(function (r) { return r.tick.checked; }).map(function (r) { return r.item; });
+        d.branches = on.length ? on : null;
+      }
+    };
   }
   // Shrinks a picture to a JPEG small enough for the database.
   function shrink(file) {
