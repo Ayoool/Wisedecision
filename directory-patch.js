@@ -32,7 +32,7 @@
         if (cur) return;
         return { storeId: sid, businessName: s.businessName, category: category(s.storeType),
           slug: slugify(s.businessName) + '-' + slugify(sid), city: p.city || '', state: p.state || '', country: p.country || 'Nigeria',
-          listingStatus: 'published', verificationStatus: 'unverified', createdAt: Date.now() };
+          listingStatus: 'hidden', verificationStatus: 'unverified', createdAt: Date.now() };
       });
     });
   }
@@ -52,13 +52,13 @@
       var url = new URL('directory/business/' + l.slug + '/', location.href).href;
       var posValue = { businessPhone: s.phone, whatsapp: p.whatsapp, businessEmail: p.email, businessAddress: s.address, website: p.website, logoUrl: s.logo };
       card.innerHTML = '<h3 class="wdsm-title">🌍 Business Directory & Online Visibility</h3>' +
-        '<p class="wdsm-sub" id="wdsm-dir-state"></p>' +
+        '<p class="wdsm-sub" id="wdsm-dir-status"></p>' +
         '<label class="wdsm-label"><input type="checkbox" id="wdsm-dir-on"> List my business publicly</label><div id="wdsm-dir-form"></div>' +
         '<button type="button" class="wdsm-btn" id="wdsm-dir-save">Save public profile</button>' +
         '<button type="button" class="wdsm-btn sec" id="wdsm-dir-copy">Copy profile link</button>' +
         '<a class="wdsm-btn sec" id="wdsm-dir-view" style="display:block;box-sizing:border-box;text-align:center;text-decoration:none" target="_blank" rel="noopener">View public page</a>' +
         '<p class="wdsm-sub" id="wdsm-dir-msg" style="margin-top:8px"></p>';
-      $('wdsm-dir-state').textContent = suspended ? 'Suspended by Wise Decision.' : 'Status: ' + (l.listingStatus === 'published' ? 'Listed on Wise Decision' : 'Hidden') + '. Changes appear online after the next directory build (about 3 hours).';
+      $('wdsm-dir-status').textContent = suspended ? 'Suspended by Wise Decision.' : 'Status: ' + (l.listingStatus === 'published' ? 'Listed on Wise Decision' : 'Hidden') + '. Changes appear online after the next directory build (about 3 hours).';
       var on = $('wdsm-dir-on'); on.checked = l.listingStatus === 'published'; on.disabled = suspended;
       $('wdsm-dir-view').href = url;
       var form = $('wdsm-dir-form');
@@ -87,8 +87,8 @@
           d[f[0]] = $('wdsm-dir-show-' + f[0]).checked && v ? v : null;
         });
         if (!suspended) d.listingStatus = on.checked ? 'published' : 'hidden';
-        listing(sid).update(d).then(function () { $('wdsm-dir-msg').textContent = '✅ Saved'; })
-          .catch(function () { $('wdsm-dir-msg').textContent = 'Could not save. Check your connection and that you are the store Admin.'; });
+        listing(sid).update(d).then(function () { alert('✅ Saved'); })
+          .catch(function (e) { alert('Not saved: ' + e.message); });
       };
       $('wdsm-dir-copy').onclick = function () {
         navigator.clipboard.writeText(url).then(function () { $('wdsm-dir-msg').textContent = 'Link copied'; })
