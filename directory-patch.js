@@ -90,10 +90,50 @@
         listing(sid).update(d).then(function () { alert('✅ Saved'); })
           .catch(function (e) { alert('Not saved: ' + e.message); });
       };
+      photos(card, sid);
       $('wdsm-dir-copy').onclick = function () {
         navigator.clipboard.writeText(url).then(function () { $('wdsm-dir-msg').textContent = 'Link copied'; })
           .catch(function () { $('wdsm-dir-msg').textContent = url; });
       };
+    });
+  }
+
+  // Shrinks a picture to a JPEG small enough for the database.
+  function shrink(file) {
+    return new Promise(function (ok, no) {
+      var img = new Image(), src = URL.createObjectURL(file);
+      img.onload = function () {
+        var size = 1200, out, c = document.createElement('canvas');
+        do {
+          var k = Math.min(1, size / Math.max(img.width, img.height));
+          c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          out = c.toDataURL('image/jpeg', 0.72); size -= 200;
+        } while (out.length > 290000 && size >= 400);
+        URL.revokeObjectURL(src); ok(out);
+      };
+      img.onerror = function () { no(new Error('That file is not a picture.')); };
+      img.src = src;
+    });
+  }
+  function photos(card, sid) {
+    var box = document.createElement('div');
+    box.innerHTML = '<h3 class="wdsm-title" style="margin-top:24px">📷 Business photos</h3><p class="wdsm-sub">Up to 4. Photo 1 is your cover. These are public, so avoid pictures of customers, staff or documents.</p>';
+    card.appendChild(box);
+    [0, 1, 2, 3].forEach(function (i) {
+      var ref = db('businessDirectory/photos/' + sid + '/' + i);
+      var slot = document.createElement('div');
+      slot.innerHTML = '<label class="wdsm-label">Photo ' + (i + 1) + '</label><img alt="" style="width:100%;border-radius:12px;display:none"><input type="file" accept="image/*"><button type="button" class="wdsm-btn sec" style="display:none">Remove photo</button>';
+      var img = slot.children[1], file = slot.children[2], rm = slot.children[3];
+      function show(d) { img.src = d || ''; img.style.display = rm.style.display = d ? 'block' : 'none'; }
+      var fail = function (e) { alert('Photo not saved: ' + e.message); };
+      ref.once('value').then(function (s) { show(s.val()); }).catch(function () {});
+      file.onchange = function () {
+        if (!file.files[0]) return;
+        shrink(file.files[0]).then(function (d) { return ref.set(d).then(function () { show(d); alert('✅ Photo saved'); }); }).catch(fail);
+      };
+      rm.onclick = function () { ref.remove().then(function () { show(''); file.value = ''; }).catch(fail); };
+      box.appendChild(slot);
     });
   }
 
