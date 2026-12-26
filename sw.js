@@ -4,7 +4,7 @@
 //       scripts are saved, query strings (?v=, ?action=) are ignored when matching, and files from the script
 //       CDNs are saved as they are used.
 
-const CACHE = 'wd-shell-v255';
+const CACHE = 'wd-shell-v256';
 
 const PRECACHE = [
     './', './index.html', './app.html', './verify.html', './manifest.json', './login-bg.jpg',
