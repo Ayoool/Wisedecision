@@ -1,4 +1,4 @@
-// ==================== WISE DECISION POS + STAFF PATCH (v1) ====================
+// ==================== WISE DECISION POS + STAFF PATCH (v3) ====================
 // Load LAST, with defer.
 // 1) "+ New customer" on the POS   2) full staff details   3) same item = one cart line
 (function () {
@@ -100,21 +100,182 @@
             });
     }
 
-    // ---------- 2. Staff details ----------
+    // ---------- Photo (shrunk before saving) ----------
+    function photoHtml(prefix, current) {
+        return '<div class="form-group"><label>Passport photo *</label>' +
+            (current ? '<img src="' + esc(current) + '" alt="Staff photo" style="display:block; width:90px; border-radius:8px; margin-bottom:6px;">' : '') +
+            '<input id="' + prefix + 'photo" type="file" accept="image/*"></div>';
+    }
+    // Resolves to a small JPEG, or '' when no file was chosen
+    function readPhoto(prefix) {
+        var el = document.getElementById(prefix + 'photo');
+        var file = el && el.files && el.files[0];
+        if (!file) return Promise.resolve('');
+        return new Promise(function (resolve, reject) {
+            var url = URL.createObjectURL(file);
+            loadImage(url).then(function (img) {
+                if (!img) return reject(new Error('That file is not a picture.'));
+                var c = document.createElement('canvas');
+                c.width = 300; c.height = 360;
+                cover(c.getContext('2d'), img, 0, 0, 300, 360);
+                URL.revokeObjectURL(url);
+                resolve(c.toDataURL('image/jpeg', 0.85));
+            });
+        });
+    }
+    function loadImage(src) {
+        return new Promise(function (resolve) {
+            if (!src) return resolve(null);
+            var img = new Image();
+            img.onload = function () { resolve(img); };
+            img.onerror = function () { resolve(null); };
+            img.src = src;
+        });
+    }
+    function cover(g, img, x, y, w, h) {
+        var k = Math.max(w / img.width, h / img.height), sw = w / k, sh = h / k;
+        g.drawImage(img, (img.width - sw) / 2, (img.height - sh) / 2, sw, sh, x, y, w, h);
+    }
+
+    // ---------- ID card ----------
+    function path(p) { return firebase.database().ref(p).once('value').then(function (s) { return s.val(); }); }
+
+    function idCard(id) {
+        var sid = currentStoreId, base = 'stores/' + sid + '/';
+        Promise.all([path(base + 'staff/' + id), path('staffDetails/' + sid + '/' + id),
+                     path(base + 'businessName'), path(base + 'phone'), path(base + 'address'), path(base + 'logo')])
+        .then(function (r) {
+            var s = r[0], d = r[1] || {};
+            if (!s) return;
+            if (!d.photo) { alert('Add a photo first: tap Details on this staff member.'); return; }
+            if (d.suspended) { alert('This staff member is suspended.'); return; }
+            var logo = String(r[5] || '').indexOf('data:image') === 0 ? r[5] : '';
+            return Promise.all([loadImage(d.photo), loadImage(logo)]).then(function (img) {
+                var c = document.createElement('canvas');
+                c.width = 638; c.height = 1012;                       // standard ID card at 300 dpi
+                var g = c.getContext('2d');
+                g.fillStyle = '#fff'; g.fillRect(0, 0, 638, 1012);
+                g.fillStyle = '#0369a1'; g.fillRect(0, 0, 638, 190); g.fillRect(0, 912, 638, 100);
+                g.textAlign = 'center';
+                function text(t, y, size, color, bold) {
+                    g.fillStyle = color;
+                    g.font = (bold ? 'bold ' : '') + size + 'px Arial';
+                    g.fillText(String(t || ''), 319, y, 590);
+                }
+                if (img[1]) { g.fillStyle = '#fff'; g.fillRect(269, 20, 100, 84); g.drawImage(img[1], 274, 24, 90, 76); }
+                text(r[2] || sid, img[1] ? 155 : 115, 38, '#fff', true);
+                cover(g, img[0], 169, 220, 300, 360);
+                text(s.name, 645, 42, '#0f172a', true);
+                text(s.role, 695, 30, '#0369a1', true);
+                text('Staff ID: ' + id.slice(-8).toUpperCase(), 760, 28, '#334155');
+                text('Branch: ' + branchNameOf(s.branchId || 'main'), 802, 28, '#334155');
+                text(d.phone, 844, 28, '#334155');
+                text(r[4], 955, 22, '#fff');
+                text(r[3] ? 'If found, call ' + r[3] : '', 990, 22, '#fff');
+                showCard(c.toDataURL('image/png'), s.name);
+            });
+        }).catch(function (e) { alert('Could not make the ID card: ' + e.message); });
+    }
+
+    function showCard(png, name) {
+        var m = openModal('ID card', '<img src="' + png + '" alt="ID card" style="width:100%; max-width:260px; display:block; margin:0 auto 12px; border:1px solid #cbd5e1;">' +
+            '<a href="' + png + '" download="ID-' + esc(String(name).replace(/\W+/g, '-')) + '.png" style="display:block; text-align:center; margin-bottom:12px;">Download picture</a>',
+            'Print', function () {
+                var f = document.createElement('iframe');
+                f.style.cssText = 'position:fixed; width:0; height:0; border:0;';
+                document.body.appendChild(f);
+                var doc = f.contentWindow.document;
+                doc.open();
+                doc.write('<style>@page{margin:8mm}body{margin:0}img{width:54mm}</style><img src="' + png + '">');
+                doc.close();
+                setTimeout(function () { f.contentWindow.focus(); f.contentWindow.print(); }, 300);
+                setTimeout(function () { f.remove(); }, 60000);
+            });
+        return m;
+    }
+
+    // ---------- Suspend, restore and remove ----------
+    // Access comes from stores/<id>/members, so taking the entry away blocks the login.
+    function takeAccess(id) {
+        var ref = firebase.database().ref('stores/' + currentStoreId + '/members');
+        return ref.once('value').then(function (snap) {
+            var taken = {}, updates = {};
+            snap.forEach(function (c) {
+                var m = c.val();
+                if ((c.key === id || m.who === id) && m.role !== 'Admin') { taken[c.key] = m; updates[c.key] = null; }
+            });
+            return ref.update(updates).then(function () { return taken; });
+        });
+    }
+
+    function toggleSuspend(id, button) {
+        if (currentUserRole !== 'Admin') { alert('Only the Admin can suspend staff.'); return; }
+        var sid = currentStoreId;
+        var priv = firebase.database().ref('staffDetails/' + sid + '/' + id);
+        priv.once('value').then(function (snap) {
+            var d = snap.val() || {};
+            if (d.suspended) {
+                if (!confirm('Restore this staff member? They will be able to log in again.')) return;
+                var back = d.access ? firebase.database().ref('stores/' + sid + '/members').update(d.access) : Promise.resolve();
+                return back.then(function () { return priv.update({ suspended: false, access: null }); })
+                    .then(function () { button.textContent = 'Suspend'; });
+            }
+            if (!confirm('Suspend this staff member? They cannot log in until you restore them.')) return;
+            return takeAccess(id).then(function (taken) {
+                return priv.update({ suspended: true, access: taken });
+            }).then(function () { button.textContent = 'Restore'; });
+        }).catch(function (e) { alert('Could not change status: ' + e.message); });
+    }
+
+    function removeStaff(id) {
+        if (currentUserRole !== 'Admin') { alert('Only the Admin can remove staff.'); return; }
+        if (!confirm('Remove this staff member permanently?')) return;
+        var sid = currentStoreId;
+        takeAccess(id).then(function () {
+            return firebase.database().ref('staffDetails/' + sid + '/' + id).remove();
+        }).then(function () {
+            return firebase.database().ref('stores/' + sid + '/staff/' + id).remove();
+        }).catch(function (e) { alert('Could not remove staff: ' + e.message); });
+    }
+    removeStaff.__wdae = true;   // stops the older wrapper replacing this one
+
+    // Signs out a staff member who is suspended or removed while logged in
+    function watchAccess() {
+        setInterval(function () {
+            var user = firebase.auth && firebase.auth().currentUser;
+            var sid = currentStoreId;
+            if (!user || !sid || sid === 'SUPER_ADMIN' || currentUserRole === 'Admin' || currentUserRole === 'SuperAdmin') return;
+            path('stores/' + sid + '/members/' + user.uid).then(function (m) {
+                if (m || currentStoreId !== sid) return;
+                logout();
+                firebase.auth().signOut();
+                alert('Your access to this store has been turned off. Speak to the store Admin.');
+            }).catch(function () {});
+        }, 30000);
+    }
+
+    // ---------- Staff details ----------
     function showStaff(id) {
         var ref = firebase.database().ref('stores/' + currentStoreId + '/staff/' + id);
-        ref.once('value').then(function (snap) {
-            var s = snap.val();
+        var priv = firebase.database().ref('staffDetails/' + currentStoreId + '/' + id);
+        if (currentUserRole !== 'Admin') { alert('Only the Admin can see staff details.'); return; }
+        Promise.all([ref.once('value'), priv.once('value')]).then(function (r) {
+            var s = r[0].val();
             if (!s) return;
+            var saved = r[1].val() || {};
             var head = '<p style="font-size:13px;">' + esc(s.email || 'No email') + ' · ' + esc(s.role) + '</p>';
-            openModal(s.name || 'Staff', head + fieldsHtml('wde-', s), 'Save details', function (m) {
+            openModal(s.name || 'Staff', head + photoHtml('wde-', saved.photo) + fieldsHtml('wde-', saved), 'Save details', function (m) {
                 if (currentUserRole !== 'Admin') { alert('Only the Admin can edit staff details.'); return; }
                 var values = readFields('wde-');
                 if (!values) return;
-                ref.update(values).then(function () { m.remove(); })
+                readPhoto('wde-').then(function (photo) {
+                    if (photo) values.photo = photo;
+                    else if (!saved.photo) throw new Error('Please add a photo.');
+                    return priv.update(values);
+                }).then(function () { m.remove(); })
                     .catch(function (e) { alert('Could not save: ' + e.message); });
             });
-        });
+        }).catch(function (e) { alert('Could not load details: ' + e.message); });
     }
 
     // After the normal "Add Staff" creates the record, attach the extra details to it
@@ -127,11 +288,14 @@
                     var s = c.val();
                     if (String(s.email || '').toLowerCase() === email && s.createdAt >= since) {
                         clearInterval(timer);
-                        c.ref.update(details).then(function () {
+                        firebase.database().ref('staffDetails/' + sid + '/' + c.key).set(details).then(function () {
                             STAFF_FIELDS.forEach(function (f) {
                                 var el = document.getElementById('wds-' + f[0]);
                                 if (el) el.value = '';
                             });
+                            var pic = document.getElementById('wds-photo');
+                            if (pic) pic.value = '';
+                            showForm(false);
                         }).catch(function (e) { alert('Staff added, but the extra details were not saved: ' + e.message); });
                     }
                 });
@@ -151,8 +315,14 @@
             }
             var details = readFields('wds-');
             if (!details) return;
-            attachWhenCreated(email, details, new Date().toISOString());
-            return prev.apply(this, arguments);
+            var self = this, args = arguments;
+            var pic = document.getElementById('wds-photo');
+            if (!pic || !pic.files.length) { alert('Please add the staff member\'s photo.'); return; }
+            return readPhoto('wds-').then(function (photo) {
+                details.photo = photo;
+                attachWhenCreated(email, details, new Date().toISOString());
+                return prev.apply(self, args);
+            }).catch(function (e) { alert(e.message); });
         };
     }
 
@@ -181,6 +351,13 @@
         if (merged) window.renderCart();
     }
 
+    function showForm(show) {
+        var card = document.getElementById('wds-card'), open = document.getElementById('wds-open');
+        if (!card || !open) return;
+        card.style.display = show ? '' : 'none';
+        open.textContent = show ? 'Close form' : '+ Add staff';
+    }
+
     // ---------- Put the new controls on screen ----------
     function decorate() {
         var w = ws();
@@ -200,7 +377,17 @@
 
         var add = w.querySelector('button[onclick="addStaffMember()"]');
         if (add && !w.querySelector('#wds-phone')) {
-            add.insertAdjacentHTML('beforebegin', fieldsHtml('wds-'));
+            add.insertAdjacentHTML('beforebegin', photoHtml('wds-') + fieldsHtml('wds-'));
+            var card = add.parentNode;
+            card.id = 'wds-card';
+            var open = document.createElement('button');
+            open.id = 'wds-open';
+            open.type = 'button';
+            open.className = 'menu-btn btn-action-primary';
+            open.style.cssText = 'width:auto; margin:12px 0;';
+            open.onclick = function () { showForm(card.style.display === 'none'); };
+            card.parentNode.insertBefore(open, card);
+            showForm(false);
         }
 
         w.querySelectorAll('#staff-body button[onclick^="deleteStaff"]').forEach(function (del) {
@@ -214,11 +401,27 @@
             d.textContent = 'Details';
             d.onclick = function () { showStaff(match[1]); };
             del.parentNode.insertBefore(d, del);
+
+            function extra(label, action) {
+                var b = document.createElement('button');
+                b.className = 'menu-btn';
+                b.style.cssText = d.style.cssText;
+                b.textContent = label;
+                b.onclick = function () { action(b); };
+                del.parentNode.insertBefore(b, del);
+                return b;
+            }
+            extra('ID card', function () { idCard(match[1]); });
+            var sus = extra('Suspend', function (b) { toggleSuspend(match[1], b); });
+            path('staffDetails/' + currentStoreId + '/' + match[1] + '/suspended')
+                .then(function (v) { if (v) sus.textContent = 'Restore'; }).catch(function () {});
         });
     }
 
     window.addEventListener('load', function () {
         wrapAddStaff();
+        window.deleteStaff = removeStaff;
+        watchAccess();
 
         var prevRender = window.renderCart;
         window.renderCart = function () {
