@@ -42,10 +42,10 @@ for (const b of list) {
   const row = (k, v) => v ? `<dt>${k}</dt><dd>${esc(v)}</dd>` : '';
   await mkdir(new URL(`business/${b.slug}/`, here), { recursive: true });
   const pics = [];
-  for (const d of Object.values(photos[b.id] || {})) {
+  for (const [slot, d] of Object.entries(photos[b.id] || {})) {
     const m = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(d || '');
     if (!m || pics.length === 4) continue;
-    const name = `photo-${pics.length + 1}.jpg`;
+    const name = `photo-${slot}.jpg`;
     await writeFile(new URL(`business/${b.slug}/${name}`, here), Buffer.from(m[1], 'base64'));
     pics.push(name);
   }
@@ -72,7 +72,7 @@ ${b.whatsapp ? btn('https://wa.me/' + intl(b.whatsapp), '💬 WhatsApp') : ''}
 ${where ? btn('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(b.businessName + ', ' + where), '📍 Directions') : ''}
 <button class="btn" id="share">↗ Share</button></nav></section>
 ${b.description ? `<section class="card"><h2>About</h2><p>${esc(b.description)}</p></section>` : ''}
-${pics.length ? `<section class="card"><h2>Photos</h2><div class="gallery">${pics.map((n, k) => `<a href="${n}"><img src="${n}" loading="lazy" alt="${esc(b.businessName)} photo ${k + 1}"></a>`).join('')}</div></section>` : ''}
+${pics.length ? `<section class="card"><h2>Photos</h2><div class="gallery">${pics.map((n, k) => `<a href="${n}" data-slot="${n[6]}"><img src="${n}" loading="lazy" alt="${esc(b.businessName)} photo ${k + 1}"></a>`).join('')}</div></section>` : ''}
 ${Object.values(b.socialLinks || {}).some(link) ? `<section class="card"><h2>Follow us</h2><nav>${Object.entries(b.socialLinks).filter(([, u]) => link(u)).map(([n, u]) => `<a class="btn" href="${esc(u)}" rel="nofollow noopener">${esc(n)}</a>`).join('')}</nav></section>` : ''}
 ${Object.values(b.branches || {}).length ? `<section class="card"><h2>Our branches</h2><dl>${Object.values(b.branches).map(x => `<dt>${esc(x.name)}</dt><dd>${esc(x.address)}${x.phone ? `<br><a href="tel:+${intl(x.phone)}">${esc(x.phone)}</a>` : ''}</dd>`).join('')}</dl></section>` : ''}
 <section class="card"><h2>Contact and location</h2>
@@ -80,7 +80,8 @@ ${Object.values(b.branches || {}).length ? `<section class="card"><h2>Our branch
 ${link(b.website) ? `<dt>Website</dt><dd><a href="${esc(b.website)}" rel="nofollow noopener">${esc(b.website)}</a></dd>` : ''}</dl></section>
 <aside class="cta"><small>Wise Decision Cloud POS</small><h2>Your business deserves to be found too</h2><p>Manage sales and stock, and get your own page in this directory.</p><a href="../../../app.html?action=register">Register your business →</a></aside></main><footer>Powered by Wise Decision Software.</footer>
 <script>share.onclick=()=>navigator.share?navigator.share({title:document.title,url:location.href}).catch(()=>{}):navigator.clipboard.writeText(location.href).then(()=>share.textContent='Link copied')</script>
-<script>try{const d=new Date(Date.now()+36e5).toISOString().slice(0,10),k='wdv-${b.slug}';if(localStorage.getItem(k)!==d)fetch('${cfg.databaseUrl.replace(/\/$/, '')}/businessDirectory/views/${encodeURIComponent(b.id)}/'+d+'.json',{method:'PUT',body:'{".sv":{"increment":1}}',keepalive:true}).then(r=>{if(r.ok)localStorage.setItem(k,d)}).catch(()=>{})}catch(e){}</script></body></html>`;
+<script>try{const d=new Date(Date.now()+36e5).toISOString().slice(0,10),k='wdv-${b.slug}';if(localStorage.getItem(k)!==d)fetch('${cfg.databaseUrl.replace(/\/$/, '')}/businessDirectory/views/${encodeURIComponent(b.id)}/'+d+'.json',{method:'PUT',body:'{".sv":{"increment":1}}',keepalive:true}).then(r=>{if(r.ok)localStorage.setItem(k,d)}).catch(()=>{})}catch(e){}</script>
+${pics.length ? `<script>fetch('${cfg.databaseUrl.replace(/\/$/, '')}/businessDirectory/photos/${encodeURIComponent(b.id)}.json?shallow=true',{cache:'no-store'}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{const all=[...document.querySelectorAll('[data-slot]')];all.forEach(a=>{if(!d||!d[a.dataset.slot])a.remove()});const left=document.querySelector('[data-slot]'),c=document.querySelector('.cover');c.style.backgroundImage=left?'url('+left.getAttribute('href')+')':'';if(!left&&all.length)document.querySelector('.gallery').closest('section').remove()}).catch(()=>{})</script>` : ''}</body></html>`;
   await writeFile(new URL(`business/${b.slug}/index.html`, here), html);
 }
 
