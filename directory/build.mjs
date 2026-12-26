@@ -77,7 +77,8 @@ ${pics.length ? `<section class="card"><h2>Photos</h2><div class="gallery">${pic
 <dl>${row('Address', where)}${row('Phone', b.businessPhone)}${row('Email', b.businessEmail)}${row('Opening hours', b.openingHours)}
 ${link(b.website) ? `<dt>Website</dt><dd><a href="${esc(b.website)}" rel="nofollow noopener">${esc(b.website)}</a></dd>` : ''}</dl></section>
 <aside class="cta"><small>Wise Decision Cloud POS</small><h2>Your business deserves to be found too</h2><p>Manage sales and stock, and get your own page in this directory.</p><a href="../../../app.html?action=register">Register your business →</a></aside></main><footer>Powered by Wise Decision Software.</footer>
-<script>share.onclick=()=>navigator.share?navigator.share({title:document.title,url:location.href}).catch(()=>{}):navigator.clipboard.writeText(location.href).then(()=>share.textContent='Link copied')</script></body></html>`;
+<script>share.onclick=()=>navigator.share?navigator.share({title:document.title,url:location.href}).catch(()=>{}):navigator.clipboard.writeText(location.href).then(()=>share.textContent='Link copied')</script>
+<script>try{const d=new Date(Date.now()+36e5).toISOString().slice(0,10),k='wdv-${b.slug}';if(localStorage.getItem(k)!==d)fetch('${cfg.databaseUrl.replace(/\/$/, '')}/businessDirectory/views/${encodeURIComponent(b.id)}/'+d+'.json',{method:'PUT',body:'{".sv":{"increment":1}}',keepalive:true}).then(r=>{if(r.ok)localStorage.setItem(k,d)}).catch(()=>{})}catch(e){}</script></body></html>`;
   await writeFile(new URL(`business/${b.slug}/index.html`, here), html);
 }
 
