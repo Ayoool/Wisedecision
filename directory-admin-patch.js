@@ -1,6 +1,6 @@
 // Wise Decision Business Directory: Super Admin management (v1)
 (function () {
-  var all = {};
+  var all = {}, seen = {};
   var $ = function (id) { return document.getElementById(id); };
   var el = function (tag, text, css) { var e = document.createElement(tag); if (text) e.textContent = text; if (css) e.style.cssText = css; return e; };
   var ref = function (p) { return firebase.database().ref('businessDirectory/listings' + (p ? '/' + p : '')); };
@@ -18,6 +18,7 @@
     box.appendChild(el('strong', b.businessName));
     box.appendChild(el('div', [b.category, b.city, b.state].filter(Boolean).join(' · '), 'color:#64748b;font-size:13px'));
     box.appendChild(el('div', b.listingStatus + ' · ' + (b.verificationStatus || 'unverified'), 'font-size:13px;margin-top:4px'));
+    box.appendChild(el('div', '👁 ' + (seen[id] || 0) + ' views', 'font-size:13px'));
     function button(text, fn) { var x = el('button', text, BTN); x.type = 'button'; x.onclick = fn; box.appendChild(x); }
     if (b.listingStatus === 'published') button('View page', function () { window.open(new URL('directory/business/' + b.slug + '/', location.href).href, '_blank'); });
     if (b.listingStatus === 'suspended') {
@@ -38,15 +39,22 @@
       var text = [id, b.businessName, b.category, b.city, b.state].join(' ').toLowerCase();
       return text.indexOf(q) > -1 && (!status || b.listingStatus === status || b.verificationStatus === status);
     });
+    rows.sort(function (a, b) { return (seen[b] || 0) - (seen[a] || 0); });
     $('wddir-list').replaceChildren.apply($('wddir-list'), rows.map(function (id) { return card(id, all[id]); }));
     if (!rows.length) $('wddir-list').textContent = 'No listings match.';
   }
   function load() {
     return ref().once('value').then(function (s) {
       all = s.val() || {};
+      return firebase.database().ref('businessDirectory/views').once('value').then(function (x) {
+        var views = x.val() || {};
+        seen = {};
+        Object.keys(views).forEach(function (id) { seen[id] = Object.keys(views[id]).reduce(function (n, d) { return n + views[id][d]; }, 0); });
+      }).catch(function () {});
+    }).then(function () {
       var v = Object.keys(all).map(function (k) { return all[k]; });
       var count = function (f, x) { return v.filter(function (b) { return b[f] === x; }).length; };
-      $('wddir-totals').textContent = 'Total ' + v.length + ' · Published ' + count('listingStatus', 'published') + ' · Hidden ' + count('listingStatus', 'hidden') + ' · Suspended ' + count('listingStatus', 'suspended') + ' · Verified ' + count('verificationStatus', 'verified');
+      $('wddir-totals').textContent = 'Total ' + v.length + ' · Published ' + count('listingStatus', 'published') + ' · Hidden ' + count('listingStatus', 'hidden') + ' · Suspended ' + count('listingStatus', 'suspended') + ' · Verified ' + count('verificationStatus', 'verified') + ' · Views ' + Object.keys(seen).reduce(function (n, k) { return n + seen[k]; }, 0);
       show();
     }).catch(function (e) { $('wddir-list').textContent = 'Could not load: ' + e.message; });
   }
