@@ -898,10 +898,6 @@ function renderReceiptView(orderData, isReprint = false) {
             promoDiv.className = 'receipt-promo-footer';
             promoDiv.style.cssText = 'text-align: center; margin-top: 14px; padding-top: 10px; border-top: 1px dashed #000; color: #000;';
             promoDiv.innerHTML =
-                '<div style="font-size: 13px; font-weight: 800; letter-spacing: 1px; line-height: 1.3;">THANK YOU FOR YOUR PATRONAGE!</div>' +
-                '<div style="margin: 8px auto; width: 60%; border-top: 1px solid #000;"></div>' +
-                '<div style="font-size: 10px; font-weight: 700; letter-spacing: 0.5px; line-height: 1.5;">PLEASE CHECK YOUR ITEMS BEFORE<br>LEAVING THE STORE.</div>' +
-                '<div style="margin: 10px 0 8px 0; border-top: 1px dashed #000;"></div>' +
                 '<div style="font-size: 8px; font-weight: 700; letter-spacing: 1.5px;">POWERED BY</div>' +
                 '<div style="font-size: 11px; font-weight: 900; letter-spacing: 1px; margin-top: 2px;">WISE DECISION CLOUD POS</div>';
             printableBox.appendChild(promoDiv);
