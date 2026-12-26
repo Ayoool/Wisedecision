@@ -2,8 +2,8 @@
 // Load LAST, after storeplans-patch.js and every other patch (defer).
 //
 // STORE SIDE
-//   * "💳 Subscription" button in the Admin's sidebar, and a "Renew or pay subscription" link on the login
-//     screen (so a LOCKED store can still pay and send its proof)
+//   * "💳 Subscription" button in the Admin's sidebar, (no link on the login
+//     screen; a locked store pays after signing in)
 //   * Shows plan, due date.
 //   * The store picks a plan + billing cycle (Monthly or Yearly) and pays strictly via Paystack.
 //   * A banner reminds the Admin when the subscription is due soon / overdue / the trial is ending
@@ -1038,18 +1038,9 @@ window.wdpAttachSidebar = function () {
     logout.parentNode.insertBefore(sb, logout);
 };
 
+// Login-screen subscription link removed
 function wdpInsertLoginLink() {
-    const regBtn = wdpFindShownButton(document, function (t) { return t.indexOf('register new business') !== -1; });
-    const old = document.querySelectorAll('#wdp-login-wrap');
-    if (regBtn && old.length === 1 && regBtn.nextElementSibling === old[0]) return;   
-    old.forEach(function (w) { w.remove(); });
-    if (!regBtn) return;
-    const wrap = document.createElement('div');
-    wrap.id = 'wdp-login-wrap';
-    wrap.style.cssText = 'text-align:center; margin-top:14px;';
-    wrap.innerHTML = '<a id="wdp-login-link" href="javascript:void(0)" style="font-size:13px; font-weight:700; color:#0d9488; text-decoration:none;">💳 Renew or pay subscription</a>';
-    wrap.firstChild.onclick = function () { wdpOpenRenew(''); };
-    regBtn.insertAdjacentElement('afterend', wrap);
+    document.querySelectorAll('#wdp-login-wrap').forEach(function (w) { w.remove(); });
 }
 
 function wdpHookLoginBuild() {
