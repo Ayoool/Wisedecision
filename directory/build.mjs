@@ -73,6 +73,8 @@ ${where ? btn('https://www.google.com/maps/search/?api=1&query=' + encodeURIComp
 <button class="btn" id="share">↗ Share</button></nav></section>
 ${b.description ? `<section class="card"><h2>About</h2><p>${esc(b.description)}</p></section>` : ''}
 ${pics.length ? `<section class="card"><h2>Photos</h2><div class="gallery">${pics.map((n, k) => `<a href="${n}"><img src="${n}" loading="lazy" alt="${esc(b.businessName)} photo ${k + 1}"></a>`).join('')}</div></section>` : ''}
+${Object.values(b.socialLinks || {}).some(link) ? `<section class="card"><h2>Follow us</h2><nav>${Object.entries(b.socialLinks).filter(([, u]) => link(u)).map(([n, u]) => `<a class="btn" href="${esc(u)}" rel="nofollow noopener">${esc(n)}</a>`).join('')}</nav></section>` : ''}
+${Object.values(b.branches || {}).length ? `<section class="card"><h2>Our branches</h2><dl>${Object.values(b.branches).map(x => `<dt>${esc(x.name)}</dt><dd>${esc(x.address)}${x.phone ? `<br><a href="tel:+${intl(x.phone)}">${esc(x.phone)}</a>` : ''}</dd>`).join('')}</dl></section>` : ''}
 <section class="card"><h2>Contact and location</h2>
 <dl>${row('Address', where)}${row('Phone', b.businessPhone)}${row('Email', b.businessEmail)}${row('Opening hours', b.openingHours)}
 ${link(b.website) ? `<dt>Website</dt><dd><a href="${esc(b.website)}" rel="nofollow noopener">${esc(b.website)}</a></dd>` : ''}</dl></section>
