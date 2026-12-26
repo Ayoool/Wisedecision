@@ -174,6 +174,8 @@
     var box = document.createElement('div');
     box.innerHTML = '<h3 class="wdsm-title" style="margin-top:24px">📷 Business photos</h3><p class="wdsm-sub">Up to 4. Photo 1 is your cover. These are public, so avoid pictures of customers, staff or documents.</p>';
     card.appendChild(box);
+    // tells the live page that something changed
+    var touch = function () { return listing(sid).update({ updatedAt: Date.now() }); };
     [0, 1, 2, 3].forEach(function (i) {
       var ref = db('businessDirectory/photos/' + sid + '/' + i);
       var slot = document.createElement('div');
@@ -184,9 +186,9 @@
       ref.once('value').then(function (s) { show(s.val()); }).catch(function () {});
       file.onchange = function () {
         if (!file.files[0]) return;
-        shrink(file.files[0]).then(function (d) { return ref.set(d).then(function () { show(d); alert('✅ Photo saved'); }); }).catch(fail);
+        shrink(file.files[0]).then(function (d) { return ref.set(d).then(touch).then(function () { show(d); alert('✅ Photo saved'); }); }).catch(fail);
       };
-      rm.onclick = function () { ref.remove().then(function () { show(''); file.value = ''; }).catch(fail); };
+      rm.onclick = function () { ref.remove().then(touch).then(function () { show(''); file.value = ''; }).catch(fail); };
       box.appendChild(slot);
     });
   }
