@@ -4,7 +4,7 @@
 //       scripts are saved, query strings (?v=, ?action=) are ignored when matching, and files from the script
 //       CDNs are saved as they are used.
 
-const CACHE = 'wd-shell-v253';
+const CACHE = 'wd-shell-v254';
 
 const PRECACHE = [
     './', './index.html', './app.html', './verify.html', './manifest.json', './login-bg.jpg',
@@ -12,7 +12,7 @@ const PRECACHE = [
     './features-patch.js', './superadmin-patch.js', './activation-patch.js', './superadmin-tools-patch.js',
     './pos-mode-patch.js', './storeplans-patch.js', './staff-sidebar-patch.js', './manager-role-patch.js',
     './extras-patch.js', './payments-patch.js', './banner-fix-patch.js', './auth-patch.js', './email-auth-patch.js',
-    './customer-order-patch.js', './store-orders-patch.js', './phone-vendor-patch.js', './phone-sale-patch.js',
+     './store-orders-patch.js', './phone-vendor-patch.js', './phone-sale-patch.js',
     './materials-patch.js', './materials-polish-patch.js', './phone-extras-patch.js', './phone-dashboard-patch.js',
     './fashion-patch.js', './fashion-layaway-patch.js', './fashion-reserve-patch.js', './fashion-categories-patch.js',
     './fashion-barcode-patch.js', './store-logo-patch.js', './receipt-qr-patch.js', './superadmin-qr-toggle-patch.js',
