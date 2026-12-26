@@ -63,12 +63,12 @@
     load();
   }
   setInterval(function () {
-    var bar = $('wds-extra-toolbar'), btn = $('wddir-btn');
+    var btn = $('wddir-btn');
     if (!isSuper()) { if (btn) btn.remove(); return; }
-    if (btn) return;
-    var host = bar || (document.querySelector('#super-admin-stores-body') || {}).parentNode;
-    if (!host) return;
-    btn = el('button', '🌍 Business Directory', BTN); btn.id = 'wddir-btn'; btn.type = 'button'; btn.onclick = open;
-    if (bar) bar.appendChild(btn); else host.parentNode.insertBefore(btn, host);
+    var pin = document.querySelector('#super-admin-view button[onclick^="changeSuperAdminMasterPin"]');
+    if (btn || !pin) return;
+    btn = el('button', '🌍 Business Directory', BTN + ';margin:0;background:#0d9488;color:#fff;width:auto');
+    btn.id = 'wddir-btn'; btn.type = 'button'; btn.onclick = open;
+    pin.parentNode.insertBefore(btn, pin);
   }, 1500);
 })();
