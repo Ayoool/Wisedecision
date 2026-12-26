@@ -7,6 +7,9 @@ const res = await fetch(cfg.databaseUrl.replace(/\/$/, '') + '/businessDirectory
 if (!res.ok) throw new Error('Firebase read failed: ' + res.status); // keeps the old pages
 const data = (await res.json()) || {};
 
+const pres = await fetch(cfg.databaseUrl.replace(/\/$/, '') + '/businessDirectory/photos.json');
+if (!pres.ok) throw new Error('Photo read failed: ' + pres.status);
+const photos = (await pres.json()) || {};
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const link = u => /^https?:\/\//i.test(u || '') ? u : '';
 const image = u => link(u) || (/^data:image\/(png|jpe?g|webp);base64,/i.test(u || '') ? u : '');
@@ -19,7 +22,7 @@ for (const [id, b] of Object.entries(data).sort()) {
   let slug = slugify(b.slug || `${b.businessName} ${b.city || ''}`) || slugify(id);
   if (used.has(slug)) slug += '-' + slugify(id);
   used.add(slug);
-  list.push({ ...b, slug });
+  list.push({ ...b, slug, id });
 }
 
 await rm(new URL('business/', here), { recursive: true, force: true }); // removes opted-out pages
@@ -37,28 +40,44 @@ for (const b of list) {
   };
   const btn = (href, text) => `<a class="btn" href="${esc(href)}">${text}</a>`;
   const row = (k, v) => v ? `<dt>${k}</dt><dd>${esc(v)}</dd>` : '';
+  await mkdir(new URL(`business/${b.slug}/`, here), { recursive: true });
+  const pics = [];
+  for (const d of Object.values(photos[b.id] || {})) {
+    const m = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(d || '');
+    if (!m || pics.length === 4) continue;
+    const name = `photo-${pics.length + 1}.jpg`;
+    await writeFile(new URL(`business/${b.slug}/${name}`, here), Buffer.from(m[1], 'base64'));
+    pics.push(name);
+  }
+  if (pics.length) ld.image = pics.map(n => url + n);
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)}</title><meta name="description" content="${esc(desc)}">
 <link rel="canonical" href="${esc(url)}">
 <meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}">
 <meta property="og:url" content="${esc(url)}"><meta property="og:type" content="website">
-<link rel="stylesheet" href="../../style.css">
+${pics.length ? `<meta property="og:image" content="${esc(url + pics[0])}">` : ''}
+<link rel="stylesheet" href="../../style.css?v=3">
 <script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script></head><body>
 <header><a href="../../">Wise Decision Business Directory</a></header><main>
-${logo ? `<img class="logo" src="${esc(logo)}" alt="${esc(b.businessName)} logo">` : ''}
+<div class="cover"${pics.length ? ` style="background-image:url('${pics[0]}')"` : ''}></div>
+<section class="card intro">
+<div class="avatar">${logo ? `<img src="${esc(logo)}" alt="${esc(b.businessName)} logo">` : esc(b.businessName.charAt(0))}</div>
 <h1>${esc(b.businessName)}</h1>
-<p>${esc(b.category)}</p><p class="badge">${b.verificationStatus === 'verified' ? 'Verified Business' : 'Listed on Wise Decision'}</p>
-<p>${esc(b.description)}</p><nav>
-${b.businessPhone ? btn('tel:' + intl(b.businessPhone).replace(/^/, '+'), 'Call business') : ''}
-${b.whatsapp ? btn('https://wa.me/' + intl(b.whatsapp), 'WhatsApp business') : ''}
-${where ? btn('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(b.businessName + ', ' + where), 'Get directions') : ''}
-<button class="btn" id="share">Share profile</button></nav>
+<p class="muted">${esc([b.category, place].filter(Boolean).join(' · '))}</p>
+<p class="badge">${b.verificationStatus === 'verified' ? '✔ Verified Business' : 'Listed on Wise Decision'}</p>
+<nav>
+${b.businessPhone ? btn('tel:+' + intl(b.businessPhone), '📞 Call') : ''}
+${b.whatsapp ? btn('https://wa.me/' + intl(b.whatsapp), '💬 WhatsApp') : ''}
+${where ? btn('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(b.businessName + ', ' + where), '📍 Directions') : ''}
+<button class="btn" id="share">↗ Share</button></nav></section>
+${b.description ? `<section class="card"><h2>About</h2><p>${esc(b.description)}</p></section>` : ''}
+${pics.length ? `<section class="card"><h2>Photos</h2><div class="gallery">${pics.map((n, k) => `<a href="${n}"><img src="${n}" loading="lazy" alt="${esc(b.businessName)} photo ${k + 1}"></a>`).join('')}</div></section>` : ''}
+<section class="card"><h2>Contact and location</h2>
 <dl>${row('Address', where)}${row('Phone', b.businessPhone)}${row('Email', b.businessEmail)}${row('Opening hours', b.openingHours)}
-${link(b.website) ? `<dt>Website</dt><dd><a href="${esc(b.website)}" rel="nofollow noopener">${esc(b.website)}</a></dd>` : ''}</dl>
-</main><footer>Powered by Wise Decision Software.</footer>
+${link(b.website) ? `<dt>Website</dt><dd><a href="${esc(b.website)}" rel="nofollow noopener">${esc(b.website)}</a></dd>` : ''}</dl></section>
+<aside class="cta"><small>Wise Decision Cloud POS</small><h2>Your business deserves to be found too</h2><p>Manage sales and stock, and get your own page in this directory.</p><a href="../../../app.html?action=register">Register your business →</a></aside></main><footer>Powered by Wise Decision Software.</footer>
 <script>share.onclick=()=>navigator.share?navigator.share({title:document.title,url:location.href}).catch(()=>{}):navigator.clipboard.writeText(location.href).then(()=>share.textContent='Link copied')</script></body></html>`;
-  await mkdir(new URL(`business/${b.slug}/`, here), { recursive: true });
   await writeFile(new URL(`business/${b.slug}/index.html`, here), html);
 }
 
