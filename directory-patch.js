@@ -90,6 +90,7 @@
         listing(sid).update(d).then(function () { alert('✅ Saved'); })
           .catch(function (e) { alert('Not saved: ' + e.message); });
       };
+      views(card, sid);
       photos(card, sid);
       $('wdsm-dir-copy').onclick = function () {
         navigator.clipboard.writeText(url).then(function () { $('wdsm-dir-msg').textContent = 'Link copied'; })
@@ -98,6 +99,22 @@
     });
   }
 
+  function views(card, sid) {
+    var box = document.createElement('p');
+    box.className = 'wdsm-sub'; box.style.cssText = 'margin-top:20px;white-space:pre-line';
+    box.textContent = 'Loading page views…';
+    card.appendChild(box);
+    db('businessDirectory/views/' + sid).once('value').then(function (s) {
+      var v = s.val() || {}, today = new Date(Date.now() + 36e5).toISOString().slice(0, 10);
+      var total = 0, month = 0, best = '';
+      Object.keys(v).forEach(function (d) {
+        total += v[d];
+        if (d.slice(0, 7) === today.slice(0, 7)) month += v[d];
+        if (!best || v[d] > v[best]) best = d;
+      });
+      box.textContent = '👁 Page views\nToday: ' + (v[today] || 0) + '\nThis month: ' + month + '\nAll time: ' + total + (best ? '\nBusiest day: ' + best + ' (' + v[best] + ')' : '');
+    }).catch(function () { box.textContent = 'Page views could not load.'; });
+  }
   // Shrinks a picture to a JPEG small enough for the database.
   function shrink(file) {
     return new Promise(function (ok, no) {
