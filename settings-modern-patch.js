@@ -364,7 +364,7 @@ console.log("Wise Decision settings-modern-patch.js — v3 loaded");
     // ---------- PREFERENCES: receipts, bank details, low stock, alerts ----------
     var LS_PREFS = 'wdsm_prefs_';
     var DEFP = {
-        footer: 'Thank you for your patronage!', paper: '80', showAddr: true, showPhone: true,
+        footer: 'THANKS FOR YOUR PATRONAGE !!!', paper: '80', showAddr: true, showPhone: true,
         bankOn: true, bankName: '', acctName: '', acctNo: '',
         lowStock: 5,
         alertStock: true, alertDaily: true, alertPending: true
