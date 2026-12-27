@@ -4,7 +4,6 @@
     // Firebase console > Project settings > Cloud Messaging > Web Push certificates
     var VAPID_KEY = 'BLrQEOyGOxy_nMkNzqRkOAv76jDhY_ipSnKoF54WWnSGDS4xrK2syuyoWWAnchDfrgi_dOttIoP3bk9JoHQuPo8';
     var PREFS = { sales: 'Sales', orders: 'Customer orders', customers: 'New customers' };
-    var onSettings = false;
 
     function load() {
         if (firebase.messaging) return Promise.resolve();
@@ -66,25 +65,19 @@
         });
     }
 
+    // Sits in the Alerts tab of the settings page
     function addCard() {
         var w = document.getElementById('workspace-content');
-        if (!onSettings || !w || currentUserRole !== 'Admin' || w.querySelector('#wdn-card')) return;
+        if (!w || currentUserRole !== 'Admin' || w.querySelector('#wdn-card')) return;
+        var alerts = w.querySelector('#wdsm-alerts-card');
+        if (!alerts || !firebase.auth || !firebase.auth().currentUser) return;
         var card = document.createElement('div');
         card.id = 'wdn-card';
-        card.style.cssText = 'max-width:600px; margin:20px 0; padding:20px; background:#fff; color:#0f172a; border:1px solid #e2e8f0; border-radius:12px;';
-        w.appendChild(card);
+        card.setAttribute('data-wdsm-tab', 'alerts');
+        alerts.parentNode.insertBefore(card, alerts);
+        card.textContent = 'Loading notifications...';
         draw(card);
     }
 
-    window.addEventListener('load', function () {
-        var prev = window.switchView;
-        window.switchView = function (view) {
-            onSettings = view === 'settings-view';
-            var result = prev.apply(this, arguments);
-            if (onSettings) setTimeout(addCard, 300);
-            return result;
-        };
-        var w = document.getElementById('workspace-content');
-        if (w) new MutationObserver(function () { if (onSettings) addCard(); }).observe(w, { childList: true });
-    });
+    setInterval(function () { try { addCard(); } catch (e) {} }, 1000);
 })();
