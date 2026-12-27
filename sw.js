@@ -29,7 +29,7 @@ const PRECACHE = [
     './day-summary-fix-patch.js', './supplies-history-fix-patch.js', './open-registration-patch.js',
     './accountant-edit-patch.js', './plan-limit-patch.js', './dashboard-home-patch.js', './stock-alerts-patch.js',
     './settings-modern-patch.js', './business-health-payroll-patch.js', './directory-patch.js', './directory-admin-patch.js
-    './pos-staff-patch.js',
+    './pos-staff-patch.js', '.push-notify-patch.js',
 ];
 
 // Files from other sites (saved as "opaque" copies; the app needs these to start)
