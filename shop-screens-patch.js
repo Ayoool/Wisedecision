@@ -1,0 +1,297 @@
+// WISE DECISION: picture-card POS + inventory photos (v1). Load LAST, with defer.
+// General stores only. Selling, stock and payment still run through the existing code.
+// Photos: stores/<storeId>/productPhotos/<productId>
+(function () {
+    'use strict';
+    var photos = {}, category = 'All', lastSig = '';
+
+    function $(s) { return document.querySelector('#workspace-content ' + s); }
+    function items() { return inventoryCache[currentBranch] || {}; }
+    function stockOf(p) { return Number(p.stock !== undefined ? p.stock : (p.stockQty || 0)) || 0; }
+    function nameOf(p) { return p.name || p.productName || 'Item'; }
+    function upp(p) { return Number(p.unitsPerPack) || 1; }
+    function money(n) { return '₦' + Number(n || 0).toLocaleString(); }
+    function r2(n) { return Math.round(n * 100) / 100; }
+    function general() {   // other store types have their own screens
+        return !document.body.className.match(/wdv-exclusive|supermarket/i);
+    }
+
+    var css = document.createElement('style');
+    css.textContent =
+        'body #workspace-content .pos-grid.wdx{grid-template-columns:minmax(0,1fr) !important}' +
+        '@media(min-width:821px){body.wdl-pos #workspace-content .pos-grid.wdx{grid-template-columns:minmax(0,1fr) 390px !important}}' +
+        '.wdx>div:first-child>:not(.wdx-keep):not(#wds-pos-bar),.wdx #wdl-results,.wdx #wdl-hint,#btn-unit-pack,#btn-unit-piece,.wdl-seg:has(#btn-unit-pack),.wdx table{display:none !important}' +
+        '.wdx-cats{display:flex;gap:8px;overflow-x:auto;margin-bottom:12px}' +
+        '.wdx-cats button,.wdx-line button{border:1px solid #cbd5e1;background:#fff;color:#0f172a;border-radius:8px;padding:7px 12px;cursor:pointer;white-space:nowrap}' +
+        '.wdx-cats button.on,.wdx-line button.on{background:#0369a1;border-color:#0369a1;color:#fff}' +
+        '.wdx-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;max-height:62vh;overflow-y:auto}' +
+        '.wdx-card{border:1px solid #e2e8f0;background:#fff;color:#0f172a;border-radius:12px;padding:8px;text-align:left;cursor:pointer}' +
+        '.wdx-card:disabled{opacity:.5}' +
+        '.wdx-pic{display:flex;align-items:center;justify-content:center;background:#e0f2fe center/contain no-repeat;color:#0369a1;font-weight:800;border-radius:8px}' +
+        '.wdx-card .wdx-pic{height:105px;font-size:34px;margin-bottom:6px}' +
+        '.wdx-line{border-bottom:1px solid #e2e8f0;padding:10px 0;font-size:13px}' +
+        '.wdx-row{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px}' +
+        '.wdx-line input{width:60px;padding:6px;text-align:center}' +
+        '.wdx-tag{display:inline-block;border-radius:6px;padding:2px 8px;font-size:11px;font-weight:700;background:#dcfce7;color:#166534}' +
+        '.wdx-tag.low{background:#ffedd5;color:#9a3412}.wdx-tag.out{background:#fee2e2;color:#991b1b}' +
+        'table:has(#inventory-table-head) :is(th,td):is(:nth-child(2),:nth-child(6)){display:none}' +
+        'table:has(#inventory-table-head) td{vertical-align:middle;font-size:13px}' +
+        '.wdx-thumb{width:52px;height:52px;flex:none;border:0;cursor:pointer;font-size:18px}' +
+        '@media(min-width:821px) and (max-height:800px){' +
+        '.wdx-grid{grid-template-columns:repeat(auto-fill,minmax(125px,1fr));max-height:56vh}' +
+        '.wdx-card{font-size:12px;padding:6px}.wdx-card .wdx-pic{height:72px;font-size:26px}' +
+        '.wdx-line{padding:6px 0}.wdx-row{margin-bottom:3px}.wdx-line button{padding:4px 10px}.wdx-line input{padding:3px}' +
+        'body.wdl-pos #workspace-content .pos-grid.wdx>div{padding:12px !important}' +
+        'body.wdl-pos #workspace-content .pos-grid.wdx #wdp-pay-btn{padding:11px !important}' +
+        'body.wdl-pos #workspace-content .pos-grid.wdx>div:nth-child(2)>div:nth-child(3){font-size:21px !important;padding:6px 0 !important;margin-bottom:6px !important}}';
+    var T = 'table:has(#inventory-table-head)';
+    css.textContent +=
+        '#wdx-go{display:none}' +
+        '@media(max-width:820px){' +
+        '.wdx-grid{grid-template-columns:repeat(2,minmax(0,1fr));max-height:none}' +
+        '#wdx-go{display:block;position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:900;padding:14px;border:0;border-radius:12px;background:#0369a1;color:#fff;font-weight:800;font-size:15px}' +
+        '.wdx{padding-bottom:70px}' +
+        T + '{display:block}' + T + ' thead{display:none}' + T + ' tbody{display:block}' +
+        T + ' tr{display:flex;flex-wrap:wrap;gap:6px 14px;padding:12px;border-bottom:1px solid #cbd5e1}' +
+        T + ' td:not(:nth-child(2)):not(:nth-child(6)){display:block;border:0;padding:0}' +
+        T + ' td:first-child,' + T + ' td:last-child{width:100%}' +
+        T + ' tr[id] td:nth-child(3)::before{content:"Cost "}' +
+        T + ' tr[id] td:nth-child(4)::before{content:"Retail "}' +
+        T + ' tr[id] td:nth-child(5)::before{content:"Wholesale "}' +
+        T + ' tr[id] td:nth-child(8)::before{content:"Expiry "}}';
+    document.head.appendChild(css);
+
+    function tag(p) {
+        var s = stockOf(p), low = p.lowStockThreshold != null ? Number(p.lowStockThreshold) : 5;
+        return '<span class="wdx-tag' + (s <= 0 ? ' out' : s <= low ? ' low' : '') + '">' +
+            (s <= 0 ? 'Out of stock' : escapeHtml(formatStockLabel(p))) + '</span>';
+    }
+
+    // ---------- photos ----------
+    function paint(el, url) {
+        if (!url) return;
+        el.style.backgroundImage = 'url("' + url + '")';
+        el.textContent = '';
+    }
+    function load(el) {
+        var id = el.dataset.photo, key = currentStoreId + '/' + id;
+        if (photos[key] !== undefined) return paint(el, photos[key]);
+        firebase.database().ref('stores/' + currentStoreId + '/productPhotos/' + id).once('value')
+            .then(function (s) { photos[key] = s.val() || ''; paint(el, photos[key]); })
+            .catch(function () {});
+    }
+    var seen = new IntersectionObserver(function (list) {
+        list.forEach(function (e) { if (e.isIntersecting) { seen.unobserve(e.target); load(e.target); } });
+    });
+    function watchPhotos() {
+        document.querySelectorAll('#workspace-content [data-photo]').forEach(function (el) { seen.observe(el); });
+    }
+    function upload(id, el) {
+        var input = document.createElement('input');
+        input.type = 'file';
+        input.accept = 'image/*';
+        input.onchange = function () {
+            var img = new Image(), url = URL.createObjectURL(input.files[0]);
+            img.onload = function () {
+                var k = Math.min(1, 260 / Math.max(img.width, img.height));
+                var c = document.createElement('canvas');
+                c.width = Math.round(img.width * k);
+                c.height = Math.round(img.height * k);
+                var g = c.getContext('2d');
+                g.fillStyle = '#fff';
+                g.fillRect(0, 0, c.width, c.height);
+                g.drawImage(img, 0, 0, c.width, c.height);
+                URL.revokeObjectURL(url);
+                var data = c.toDataURL('image/jpeg', 0.72), sid = currentStoreId;
+                firebase.database().ref('stores/' + sid + '/productPhotos/' + id).set(data)
+                    .then(function () { photos[sid + '/' + id] = data; paint(el, data); })
+                    .catch(function (e) { alert('Picture not saved: ' + e.message); });
+            };
+            img.onerror = function () { alert('That file could not be opened as a picture.'); };
+            img.src = url;
+        };
+        input.click();
+    }
+
+    // ---------- POS ----------
+    function addProduct(id) {
+        var p = items()[id], sel = $('#pos-product-select');
+        if (!p || !sel) return;
+        var qty = 1;
+        if (p.soldByWeight) {
+            qty = parseFloat(prompt('Quantity in ' + (p.weightUnit || 'Kg') + ':'));
+            if (!(qty > 0)) return;
+        }
+        if (!Array.prototype.some.call(sel.options, function (o) { return o.value === id; })) sel.add(new Option(nameOf(p), id));
+        sel.value = id;
+        currentSaleUnit = upp(p) > 1 ? 'Piece' : 'Pack';
+        onPosProductChange();
+        $('#pos-qty').value = qty;
+        addToCart();
+    }
+
+    function drawGrid(force) {
+        var grid = $('#wdx-grid');
+        if (!grid) return;
+        var all = items(), q = ($('#pos-search-input').value || '').trim().toLowerCase();
+        var cats = ['All'].concat(Array.from(new Set(Object.values(all).map(function (p) { return p.category; }).filter(Boolean))).sort());
+        if (cats.indexOf(category) < 0) category = 'All';
+        var ids = Object.keys(all).filter(function (id) {
+            var p = all[id];
+            return (category === 'All' || p.category === category) &&
+                (!q || nameOf(p).toLowerCase().indexOf(q) > -1 || String(p.barcode || '') === q);
+        });
+        var sig = currentStoreId + currentBranch + currentCustomerType + category + q +
+            ids.map(function (id) { return id + stockOf(all[id]) + all[id].price + all[id].piecePrice; }).join();
+        if (!force && sig === lastSig && grid.childNodes.length) return;
+        lastSig = sig;
+        $('#wdx-cats').innerHTML = cats.map(function (c) {
+            return '<button data-cat="' + escapeHtml(c) + '"' + (c === category ? ' class="on"' : '') + '>' + escapeHtml(c) + '</button>';
+        }).join('');
+        grid.innerHTML = ids.slice(0, 120).map(function (id) {
+            var p = all[id];
+            var price = upp(p) > 1 ? getPiecePrice(p, currentCustomerType) : wdcPackPrice(p, currentCustomerType);
+            return '<button class="wdx-card" data-add="' + escapeHtml(id) + '"' + (stockOf(p) <= 0 ? ' disabled' : '') + '>' +
+                '<div class="wdx-pic" data-photo="' + escapeHtml(id) + '">' + escapeHtml(nameOf(p).charAt(0).toUpperCase()) + '</div>' +
+                '<div>' + escapeHtml(nameOf(p)) + '</div><strong>' + money(price) + '</strong><br>' + tag(p) + '</button>';
+        }).join('') || '<p>No products found.</p>';
+        watchPhotos();
+    }
+
+    function setQty(i, qty) {
+        var line = currentCart[i], p = items()[line.id];
+        if (!(qty > 0)) return removeFromCart(i);
+        var pieces = r2(line.saleUnit === 'Pack' ? qty * (line.unitsPerPack || 1) : qty);
+        var others = currentCart.reduce(function (s, l, n) { return s + (n !== i && l.id === line.id ? l.piecesNeeded : 0); }, 0);
+        if (p && others + pieces > stockOf(p)) { alert('Not enough stock for ' + line.name + '.'); return renderCart(); }
+        line.qty = qty;
+        line.piecesNeeded = pieces;
+        line.total = r2(qty * line.price);
+        renderCart();
+    }
+
+    function drawCart() {
+        var box = $('#wdx-cart');
+        if (!box) return;
+        box.innerHTML = currentCart.map(function (l, i) {
+            var p = items()[l.id], u = getUnitLabels(p || l), units = '';
+            if (p && upp(p) > 1 && !p.soldByWeight) {
+                units = '<div class="wdx-row" style="justify-content:flex-start">' + ['Piece', 'Pack'].map(function (k) {
+                    return '<button data-unit="' + i + '" data-to="' + k + '"' + (l.saleUnit === k ? ' class="on"' : '') + '>' +
+                        escapeHtml(k === 'Piece' ? u.baseName : u.bulkName) + '</button>';
+                }).join('') + '</div>';
+            }
+            return '<div class="wdx-line"><div class="wdx-row"><strong>' + escapeHtml(l.name) + '</strong>' +
+                '<button data-del="' + i + '" aria-label="Remove">✕</button></div>' + units +
+                '<div class="wdx-row"><span><button data-step="' + i + '" data-by="-1">−</button> ' +
+                '<input type="number" data-qty="' + i + '" value="' + l.qty + '" aria-label="Quantity"> ' +
+                '<button data-step="' + i + '" data-by="1">+</button></span><strong>' + money(l.total) + '</strong></div></div>';
+        }).join('') || '<p style="color:#64748b">Tap a product to add it.</p>';
+        var go = $('#wdx-go');
+        if (go) go.textContent = 'View cart (' + currentCart.length + ')  ' +
+            money(currentCart.reduce(function (s, l) { return s + l.total; }, 0));
+    }
+
+    // ---------- inventory ----------
+    function decorateInventory() {
+        if (!general()) return;
+        document.querySelectorAll('#workspace-content #inventory-body tr[id^="inv-row-"]').forEach(function (tr) {
+            var parts = tr.id.match(/^inv-row-(.+?)-(-.+|[^-]+)$/);
+            if (!parts || tr.dataset.wdx) return;
+            var p = (inventoryCache[parts[1]] || {})[parts[2]];
+            if (!p) return;
+            tr.dataset.wdx = '1';
+            tr.cells[0].innerHTML = '<div style="display:flex;gap:10px;align-items:center">' +
+                '<button class="wdx-pic wdx-thumb" title="Add or change picture" data-photo="' + escapeHtml(parts[2]) + '">📷</button>' +
+                '<div><strong>' + escapeHtml(nameOf(p)) + '</strong><br><small>' + escapeHtml(p.category || '') + '</small></div></div>';
+            tr.cells[6].innerHTML = tag(p);
+        });
+        watchPhotos();
+    }
+
+    // ---------- wiring ----------
+    function setup() {
+        var grid = $('.pos-grid'), search = $('#pos-search-input');
+        if (!grid || !search || !general()) return;
+        if (!$('#wdx-grid')) {
+            grid.classList.add('wdx');
+            var group = search.closest('.form-group');
+            group.classList.add('wdx-keep');
+            group.insertAdjacentHTML('afterend', '<div class="wdx-keep wdx-cats" id="wdx-cats"></div><div class="wdx-keep wdx-grid" id="wdx-grid"></div>');
+            var table = $('#cart-body').closest('table');
+            table.insertAdjacentHTML('afterend', '<div id="wdx-cart"></div>');
+            grid.insertAdjacentHTML('beforeend', '<button type="button" class="wdx-keep" id="wdx-go"></button>');
+            var unit = $('#btn-unit-pack');
+            var label = unit && (unit.closest('.wdl-seg') || unit).previousElementSibling;
+            if (label && label.tagName === 'SPAN') label.style.display = 'none';
+            new MutationObserver(function () { drawGrid(); }).observe($('#pos-product-select'), { childList: true });
+            drawCart();
+        }
+        drawGrid();
+    }
+
+    function after(name, fn) {
+        var prev = window[name];
+        if (typeof prev !== 'function') return;
+        window[name] = function () {
+            var result = prev.apply(this, arguments);
+            fn.apply(this, arguments);
+            return result;
+        };
+    }
+
+    window.addEventListener('load', function () {
+        after('renderCart', function () { drawCart(); drawGrid(); });
+        after('renderInventoryTable', decorateInventory);
+        after('filterInventoryTable', decorateInventory);
+        after('setCustomerType', function (type) {   // reprice what is already in the cart
+            var changed = false;
+            currentCart.forEach(function (l) {
+                var p = items()[l.id];
+                if (!p || l.customerType === type) return;
+                l.price = wdcDefaultPrice(p, l.saleUnit, type);
+                l.customerType = type;
+                l.total = r2(l.qty * l.price);
+                changed = true;
+            });
+            if (changed) renderCart();
+            drawGrid();
+        });
+
+        var ws = document.getElementById('workspace-content'), timer;
+        new MutationObserver(function () { clearTimeout(timer); timer = setTimeout(setup, 120); })
+            .observe(ws, { childList: true, subtree: true });
+
+        ws.addEventListener('click', function (e) {
+            var b = e.target.closest('button');
+            if (!b) return;
+            var d = b.dataset;
+            if (b.id === 'wdx-go') $('#wdx-cart').scrollIntoView({ behavior: 'smooth', block: 'center' });
+            else if (d.cat !== undefined) { category = d.cat; drawGrid(true); }
+            else if (d.add) addProduct(d.add);
+            else if (d.del !== undefined) removeFromCart(Number(d.del));
+            else if (d.step !== undefined) setQty(Number(d.step), r2(currentCart[d.step].qty + Number(d.by)));
+            else if (d.unit !== undefined) { if (currentCart[d.unit].saleUnit !== d.to) toggleCartUnit(Number(d.unit)); }
+            else if (b.classList.contains('wdx-thumb')) {
+                if (currentUserRole === 'Admin' || currentUserRole === 'Manager') upload(d.photo, b);
+                else alert('Only the Admin or Manager can change pictures.');
+            }
+        });
+        ws.addEventListener('change', function (e) {
+            if (e.target.dataset.qty !== undefined) setQty(Number(e.target.dataset.qty), parseFloat(e.target.value));
+        });
+        ws.addEventListener('input', function (e) {
+            if (e.target.id === 'pos-search-input') drawGrid();
+        });
+        // Enter in the search box adds the first match. Scanned barcodes (digits) are left to the scanner code.
+        window.addEventListener('keydown', function (e) {
+            if (e.key !== 'Enter' || e.target.id !== 'pos-search-input' || !$('#wdx-grid')) return;
+            var q = e.target.value.trim(), first = $('#wdx-grid [data-add]:not(:disabled)');
+            if (!q || /^\d{6,}$/.test(q) || !first) return;
+            e.preventDefault();
+            e.stopPropagation();
+            addProduct(first.dataset.add);
+        }, true);
+        setup();
+    });
+})();
