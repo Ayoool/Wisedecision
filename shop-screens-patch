@@ -170,6 +170,20 @@
         renderCart();
     }
 
+    function setPrice(i, price) {
+        var line = currentCart[i];
+        if (!(price > 0)) { alert('Enter a price above zero.'); return renderCart(); }
+        var old = line.price;
+        line.price = r2(price);
+        line.total = r2(line.qty * line.price);
+        line.override = true;
+        if (typeof window.auditLog === 'function') {
+            window.auditLog('price_override', line.name, 'POS price changed from ₦' + old + ' to ₦' + line.price + ' x' + line.qty,
+                { oldPrice: old, newPrice: line.price, qty: line.qty, source: 'cart' });
+        }
+        renderCart();
+    }
+
     function drawCart() {
         var box = $('#wdx-cart');
         if (!box) return;
@@ -183,6 +197,8 @@
             }
             return '<div class="wdx-line"><div class="wdx-row"><strong>' + escapeHtml(l.name) + '</strong>' +
                 '<button data-del="' + i + '" aria-label="Remove">✕</button></div>' + units +
+                '<div class="wdx-row"><span>Price each ₦ <input type="number" min="0" step="any" style="width:100px" data-price="' + i + '" value="' + l.price + '" aria-label="Price each"></span>' +
+                (l.override ? '<span class="wdx-tag low">Changed</span>' : '') + '</div>' +
                 '<div class="wdx-row"><span><button data-step="' + i + '" data-by="-1">−</button> ' +
                 '<input type="number" data-qty="' + i + '" value="' + l.qty + '" aria-label="Quantity"> ' +
                 '<button data-step="' + i + '" data-by="1">+</button></span><strong>' + money(l.total) + '</strong></div></div>';
@@ -248,7 +264,7 @@
             var changed = false;
             currentCart.forEach(function (l) {
                 var p = items()[l.id];
-                if (!p || l.customerType === type) return;
+                if (!p || l.override || l.customerType === type) return;
                 l.price = wdcDefaultPrice(p, l.saleUnit, type);
                 l.customerType = type;
                 l.total = r2(l.qty * l.price);
@@ -271,14 +287,21 @@
             else if (d.add) addProduct(d.add);
             else if (d.del !== undefined) removeFromCart(Number(d.del));
             else if (d.step !== undefined) setQty(Number(d.step), r2(currentCart[d.step].qty + Number(d.by)));
-            else if (d.unit !== undefined) { if (currentCart[d.unit].saleUnit !== d.to) toggleCartUnit(Number(d.unit)); }
+            else if (d.unit !== undefined) {
+                var line = currentCart[d.unit];
+                if (line.saleUnit !== d.to) {
+                    toggleCartUnit(Number(d.unit));
+                    if (line.saleUnit === d.to) { delete line.override; renderCart(); }
+                }
+            }
             else if (b.classList.contains('wdx-thumb')) {
                 if (currentUserRole === 'Admin' || currentUserRole === 'Manager') upload(d.photo, b);
                 else alert('Only the Admin or Manager can change pictures.');
             }
         });
         ws.addEventListener('change', function (e) {
-            if (e.target.dataset.qty !== undefined) setQty(Number(e.target.dataset.qty), parseFloat(e.target.value));
+            if (e.target.dataset.price !== undefined) setPrice(Number(e.target.dataset.price), parseFloat(e.target.value));
+            else if (e.target.dataset.qty !== undefined) setQty(Number(e.target.dataset.qty), parseFloat(e.target.value));
         });
         ws.addEventListener('input', function (e) {
             if (e.target.id === 'pos-search-input') drawGrid();
