@@ -86,7 +86,7 @@
     function watchPhotos() {
         document.querySelectorAll('#workspace-content [data-photo]').forEach(function (el) { seen.observe(el); });
     }
-    function upload(id, el) {
+    function pickPhoto(done) {
         var input = document.createElement('input');
         input.type = 'file';
         input.accept = 'image/*';
@@ -102,15 +102,21 @@
                 g.fillRect(0, 0, c.width, c.height);
                 g.drawImage(img, 0, 0, c.width, c.height);
                 URL.revokeObjectURL(url);
-                var data = c.toDataURL('image/jpeg', 0.72), sid = currentStoreId;
-                firebase.database().ref('stores/' + sid + '/productPhotos/' + id).set(data)
-                    .then(function () { photos[sid + '/' + id] = data; paint(el, data); })
-                    .catch(function (e) { alert('Picture not saved: ' + e.message); });
+                done(c.toDataURL('image/jpeg', 0.72));
             };
             img.onerror = function () { alert('That file could not be opened as a picture.'); };
             img.src = url;
         };
         input.click();
+    }
+    function savePhoto(pid, data) {
+        var sid = currentStoreId;
+        firebase.database().ref('stores/' + sid + '/productPhotos/' + pid).set(data)
+            .then(function () {
+                photos[sid + '/' + pid] = data;
+                document.querySelectorAll('#workspace-content [data-photo="' + pid + '"]').forEach(function (el) { paint(el, data); });
+            })
+            .catch(function (e) { alert('Picture not saved: ' + e.message); });
     }
 
     // ---------- POS ----------
@@ -225,6 +231,124 @@
         watchPhotos();
     }
 
+    // ---------- product form (same fields, clearer layout; saving is unchanged) ----------
+    var again = null, pending = '', job = null;
+    function preview(pid) {
+        var box = document.getElementById('wdx-preview');
+        if (!box) return;
+        box.style.backgroundImage = '';
+        box.textContent = '📷';
+        box.dataset.photo = pid || '';
+        if (pid) load(box);
+    }
+    function id(x) { return document.getElementById(x); }
+    function label(input, text) {
+        var group = id(input) && id(input).parentNode;
+        var l = group && group.querySelector('label');
+        if (l) l.textContent = text;
+    }
+    function formText() {
+        if (!id('inv-name') || !general()) return;
+        var one = id('inv-base-unit-name').value.trim() || 'Piece';
+        var bulk = id('inv-bulk-unit-name').value.trim() || 'Pack';
+        var per = parseInt(id('inv-units-per-pack').value) || 1;
+        label('inv-cost-price', 'Cost of 1 ' + bulk + ' (₦)');
+        label('inv-price', 'Retail price of 1 ' + bulk + ' (₦)');
+        label('inv-wholesale-price', 'Wholesale price of 1 ' + bulk + ' (₦)');
+        label('inv-piece-price', 'Retail price of 1 ' + one + ' (₦)');
+        label('inv-piece-wholesale-price', 'Wholesale price of 1 ' + one + ' (₦)');
+        label('inv-stock', 'How many ' + bulk + 's do you have?');
+        label('inv-stock-packs', 'Full ' + bulk + 's in stock');
+        label('inv-stock-loose', 'Loose ' + one + 's in stock');
+        id('sell-in-pieces-block').style.display = per > 1 ? '' : 'none';
+        var cost = Number(id('inv-cost-price').value) || 0;
+        var lines = [[bulk, 'inv-price', cost], [bulk + ' wholesale', 'inv-wholesale-price', cost]];
+        if (per > 1) lines.push([one, 'inv-piece-price', cost / per], [one + ' wholesale', 'inv-piece-wholesale-price', cost / per]);
+        var hint = id('wdx-profit');
+        if (hint) hint.innerHTML = !cost ? '' : lines.map(function (l) {
+            var price = Number(id(l[1]).value);
+            if (!price) return '';
+            var gain = r2(price - l[2]);
+            return '<div style="color:' + (gain < 0 ? '#b91c1c' : '#166534') + '">' + escapeHtml(l[0]) + ': ' +
+                (gain < 0 ? 'loss of ' : 'profit of ') + money(Math.abs(gain)) + '</div>';
+        }).join('');
+    }
+    function arrangeForm() {
+        var modal = id('product-form-modal'), upp = id('inv-units-per-pack');
+        if (!modal || !upp || !general()) return;
+        if (!id('wdx-profit')) {
+            id('inv-unit-preview').before(upp.closest('.form-group'));
+            id('stock-simple-group').before(Object.assign(document.createElement('div'), { id: 'wdx-profit', style: 'font-size:12px;margin-bottom:10px' }));
+            var more = document.createElement('button');
+            more.type = 'button';
+            more.id = 'wdx-more';
+            more.className = 'menu-btn';
+            more.textContent = 'Save & add another';
+            more.style.cssText = 'justify-content:center';
+            more.onclick = function () {
+                again = { time: Date.now(), keep: ['inv-category', 'inv-base-unit-name', 'inv-bulk-unit-name'].map(function (x) { return [x, id(x).value]; }) };
+                id('save-product-btn').click();
+            };
+            id('save-product-btn').parentNode.before(more);
+            modal.addEventListener('input', formText);
+
+            var pic = document.createElement('button');
+            pic.type = 'button';
+            pic.className = 'menu-btn';
+            pic.innerHTML = '<span class="wdx-pic wdx-thumb" id="wdx-preview">📷</span> Add or change picture';
+            pic.onclick = function () {
+                pickPhoto(function (data) { pending = data; paint(id('wdx-preview'), data); });
+            };
+            id('inv-name').closest('.form-group').after(pic);
+        }
+        pending = '';
+        job = null;
+        preview(id('edit-product-id').value);
+        id('wdx-more').style.display = id('edit-product-id').value ? 'none' : '';
+        formText();
+    }
+    function attach(j, tries) {
+        var pid = j.editId || Object.keys(inventoryCache[j.branch] || {}).find(function (k) {
+            return !j.before[k] && nameOf(inventoryCache[j.branch][k]) === j.name;
+        });
+        if (pid) savePhoto(pid, j.data);
+        else if (tries < 10) setTimeout(function () { attach(j, tries + 1); }, 600);
+        else alert('The product was saved, but not its picture. Tap 📷 beside it in the list.');
+    }
+    function wrapForm() {
+        var save = window.saveProduct;
+        window.saveProduct = function () {
+            job = null;
+            if (pending) {
+                var editId = id('edit-product-id').value;
+                var branch = editId ? id('edit-product-branch').value : currentInventoryBranchFilter;
+                var before = {};
+                Object.keys(inventoryCache[branch] || {}).forEach(function (k) { before[k] = true; });
+                job = { data: pending, editId: editId, branch: branch, before: before, name: id('inv-name').value.trim() };
+            }
+            return save.apply(this, arguments);
+        };
+        after('openAddProductModal', function () { again = null; arrangeForm(); });
+        after('editProduct', arrangeForm);
+        after('closeProductModal', function () {
+            var next = again;
+            again = null;
+            if (job && !id('inv-name').value) {   // empty form means the save worked
+                attach(job, 0);
+                job = null;
+                pending = '';
+            }
+            // the form is emptied only after a successful save, never by Cancel
+            if (!next || Date.now() - next.time > 60000 || id('inv-name').value) return;
+            setTimeout(function () {
+                openAddProductModal();
+                next.keep.forEach(function (k) { id(k[0]).value = k[1]; });
+                formText();
+                id('inv-name').focus();
+            }, 100);
+        });
+    }
+
     // ---------- wiring ----------
     function setup() {
         var grid = $('.pos-grid'), search = $('#pos-search-input');
@@ -257,6 +381,7 @@
     }
 
     window.addEventListener('load', function () {
+        wrapForm();
         after('renderCart', function () { drawCart(); drawGrid(); });
         after('renderInventoryTable', decorateInventory);
         after('filterInventoryTable', decorateInventory);
@@ -295,7 +420,7 @@
                 }
             }
             else if (b.classList.contains('wdx-thumb')) {
-                if (currentUserRole === 'Admin' || currentUserRole === 'Manager') upload(d.photo, b);
+                if (currentUserRole === 'Admin' || currentUserRole === 'Manager') pickPhoto(function (data) { savePhoto(d.photo, data); });
                 else alert('Only the Admin or Manager can change pictures.');
             }
         });
