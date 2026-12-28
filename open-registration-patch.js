@@ -1,4 +1,4 @@
-// ==================== OPEN REGISTRATION PATCH (v1) ====================
+// ==================== OPEN REGISTRATION PATCH (v1.2) ====================
 // Load LAST (after trial-lock-patch.js and every other patch), with defer.
 //
 //  1. OPEN SIGN-UP. Anyone can register a business online. No activation code. Every new store gets a 14-day free trial.
@@ -14,8 +14,9 @@
 // v1.1: NO PIN. People sign in with email + password, so the PIN boxes are gone. A random internal PIN is saved so
 //       anything that still expects stores/<id>/adminPin keeps working. The buttons are hidden in the demo store and
 //       for the Super Admin's own account.
+// v1.2: Sidebar buttons no longer shake. Switching remembers the chosen business and waits for the login to be restored.
 
-console.log("Wise Decision open-registration-patch.js — v1 loaded");
+console.log("Wise Decision open-registration-patch.js — v1.2 loaded");
 
 (function () {
     var TRIAL_DAYS = 14, DAY_MS = 86400000;
@@ -343,6 +344,7 @@ console.log("Wise Decision open-registration-patch.js — v1 loaded");
         var u = firebase.auth().currentUser;
         if (!u || !storeId) return;
         try { localStorage.setItem('wdo_switch', JSON.stringify({ uid: u.uid, storeId: storeId, at: Date.now() })); } catch (e) { }
+        try { localStorage.setItem('wdae_last_store_' + u.uid, JSON.stringify({ storeId: storeId, at: Date.now() })); } catch (e) { }
         location.reload();
     };
 
@@ -350,13 +352,20 @@ console.log("Wise Decision open-registration-patch.js — v1 loaded");
         var raw = null;
         try { raw = JSON.parse(localStorage.getItem('wdo_switch') || 'null'); } catch (e) { }
         try { localStorage.removeItem('wdo_switch'); } catch (e) { }
-        if (!raw || !raw.storeId || Date.now() - raw.at > 60000 || typeof wdaeCompleteLogin !== 'function') return;
-        var done = false;
-        var off = firebase.auth().onAuthStateChanged(async function (user) {
-            if (done) return;
-            done = true;
-            try { if (off) off(); } catch (e) { }
-            if (!user || user.uid !== raw.uid) return;
+        if (!raw || !raw.storeId || Date.now() - raw.at > 60000) return;
+
+        var tries = 0;
+        var timer = setInterval(async function () {
+            var user = window.firebase && firebase.auth && firebase.auth().currentUser;
+            if (!user || typeof wdaeCompleteLogin !== 'function') {
+                if (++tries >= 30) {
+                    clearInterval(timer);
+                    alert('Could not switch automatically. Sign in and your chosen business will open.');
+                }
+                return;
+            }
+            clearInterval(timer);
+            if (user.uid !== raw.uid) return;
             try {
                 var db = firebase.database();
                 var r = await Promise.all([
@@ -364,13 +373,14 @@ console.log("Wise Decision open-registration-patch.js — v1 loaded");
                     db.ref('stores/' + raw.storeId + '/businessName').once('value')
                 ]);
                 var m = r[0].val();
-                if (!m) return;
-                wdaeCompleteLogin({
+                if (!m) { alert('You do not have access to that business.'); return; }
+                await wdaeCompleteLogin({
                     kind: 'member', uid: user.uid, email: user.email, storeId: raw.storeId,
-                    storeName: r[1].val() || raw.storeId, role: m.role || 'Admin', branchId: m.branchId || 'main', name: m.name || ''
+                    storeName: r[1].val() || raw.storeId, role: m.role || 'Admin',
+                    branchId: m.branchId || 'main', name: m.name || ''
                 }, { fromCache: false });
-            } catch (e) { console.warn('[open-registration] could not switch', e); }
-        });
+            } catch (e) { alert('Could not switch: ' + (e.message || e.code)); }
+        }, 500);
     }
 
     // ---- sidebar buttons (just above Business Settings; above Logout if Settings is not there) ----
@@ -392,9 +402,9 @@ console.log("Wise Decision open-registration-patch.js — v1 loaded");
         if (!b) {
             b = document.createElement('button');
             b.id = id; b.className = 'menu-btn'; b.textContent = label; b.onclick = handler;
-            b.style.cssText = 'background:#f0fdf4; color:#15803d; border:1px solid #bbf7d0; border-left:4px solid #22c55e; border-radius:12px; font-weight:700;';
+            b.style.cssText = 'background:#f0fdf4; color:#15803d; border:1px solid #bbf7d0; border-left:4px solid #22c55e; border-radius:12px; font-weight:700; transform:none; transition:none; animation:none;';
         }
-        if (!b.parentNode || b.parentNode !== logout.parentNode || (b.compareDocumentPosition(logout) & Node.DOCUMENT_POSITION_FOLLOWING) === 0) logout.parentNode.insertBefore(b, logout);
+        if (b.parentNode !== logout.parentNode) logout.parentNode.insertBefore(b, logout);
     }
     function tick() {
         try {
