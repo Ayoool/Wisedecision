@@ -1,6 +1,6 @@
 // WISE DECISION: picture-card POS + inventory photos (v1). Load LAST, with defer.
 // General stores only. Selling, stock and payment still run through the existing code.
-// Photos: stores/<storeId>/productPhotos/<productId>
+// Photos: productPhotos/<storeId>/<productId> (outside stores/, so whole-store reads stay small)
 (function () {
     'use strict';
     var photos = {}, category = 'All', lastSig = '';
@@ -76,7 +76,7 @@
     function load(el) {
         var id = el.dataset.photo, key = currentStoreId + '/' + id;
         if (photos[key] !== undefined) return paint(el, photos[key]);
-        firebase.database().ref('stores/' + currentStoreId + '/productPhotos/' + id).once('value')
+        firebase.database().ref('productPhotos/' + currentStoreId + '/' + id).once('value')
             .then(function (s) { photos[key] = s.val() || ''; paint(el, photos[key]); })
             .catch(function () {});
     }
@@ -111,7 +111,7 @@
     }
     function savePhoto(pid, data) {
         var sid = currentStoreId;
-        firebase.database().ref('stores/' + sid + '/productPhotos/' + pid).set(data)
+        firebase.database().ref('productPhotos/' + sid + '/' + pid).set(data)
             .then(function () {
                 photos[sid + '/' + pid] = data;
                 document.querySelectorAll('#workspace-content [data-photo="' + pid + '"]').forEach(function (el) { paint(el, data); });
