@@ -326,7 +326,23 @@
                 Object.keys(inventoryCache[branch] || {}).forEach(function (k) { before[k] = true; });
                 job = { data: pending, editId: editId, branch: branch, before: before, name: id('inv-name').value.trim() };
             }
-            return save.apply(this, arguments);
+            var pid = id('edit-product-id').value;
+            var br = pid ? (id('edit-product-branch').value || currentInventoryBranchFilter) : '';
+            var units = pid && id('inv-name').value.trim() && br !== 'all' ? {
+                baseUnitName: id('inv-base-unit-name').value.trim(),
+                bulkUnitName: id('inv-bulk-unit-name').value.trim()
+            } : null;
+            var result = save.apply(this, arguments);
+            if (units) {   // save the unit names directly, in case another patch drops them
+                firebase.database().ref('stores/' + currentStoreId + '/inventory/' + br + '/' + pid)
+                    .update(units)
+                    .then(function () {
+                        var p = (inventoryCache[br] || {})[pid];
+                        if (p) Object.assign(p, units);
+                    })
+                    .catch(function (e) { alert('Unit name not saved: ' + e.message); });
+            }
+            return result;
         };
         after('openAddProductModal', function () { again = null; arrangeForm(); });
         after('editProduct', arrangeForm);
