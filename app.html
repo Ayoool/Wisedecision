@@ -75,17 +75,15 @@
                     </div>
                     <div class="subtitle">Cloud Enterprise & POS Portal</div>
 
-                    <div class="form-group">
-                        <label>Store ID</label>
-                        <input type="text" id="store-id-input" placeholder="e.g. medstar">
+                    <div style="text-align:center; padding:30px 0; color:#64748b;">
+                        Loading sign in…<br><br>
+                        <a href="javascript:location.reload()" style="font-size:12px;">Taking too long? Tap to reload</a>
                     </div>
-                    <div class="form-group">
-                        <label>Staff or Admin PIN</label>
-                        <input type="password" id="staff-pin" placeholder="Enter your PIN">
+                    <!-- hidden: keeps older scripts that look for these from breaking -->
+                    <div style="display:none;">
+                        <input type="text" id="store-id-input">
+                        <input type="password" id="staff-pin">
                     </div>
-
-                    <button class="menu-btn btn-action-primary" onclick="handleStoreLogin()">Login to Store</button>
-                    <button class="menu-btn btn-secondary" onclick="switchView('register-view')">Register New Business</button>
                 </div>
             </div>
         </div>
