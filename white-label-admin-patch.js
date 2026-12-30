@@ -9,10 +9,15 @@
 // Only the Super Admin screen shows any of this. White-label-patch.js (loaded in the <head>) reads brands/<id>.
 //
 // ONE-TIME SETUP in Firebase Console -> Realtime Database -> Rules: add this next to your other top-level entries
-//     "brands": { ".read": true, ".write": "auth != null" },
-// (.read must be true because the login screen is shown before anyone signs in.)
+// (put your own Super Admin UID, the one under admins/, in place of YOUR_UID):
+//     "brands": {
+//       ".read":  "auth != null && auth.uid === 'YOUR_UID'",
+//       ".write": "auth != null && auth.uid === 'YOUR_UID'",
+//       "$id": { ".read": true }
+//     },
+// ($id must be readable by anyone because the login screen is shown before anyone signs in.)
 
-console.log("Wise Decision white-label-admin-patch.js — v1 loaded");
+console.log("Wise Decision white-label-admin-patch.js — v2 loaded");
 
 (function () {
     'use strict';
@@ -55,7 +60,12 @@ console.log("Wise Decision white-label-admin-patch.js — v1 loaded");
                 }
                 var c = draw(o.max);
                 var out = o.png ? c.toDataURL('image/png') : c.toDataURL('image/jpeg', o.q);
-                if (o.png && out.length > o.limit) out = c.toDataURL('image/jpeg', 0.85);                      // heavy PNG logo: use JPEG instead
+                if (o.png && out.length > o.limit) {                      // heavy PNG logo: use JPEG on a white background
+                    var x = c.getContext('2d');
+                    x.globalCompositeOperation = 'destination-over';
+                    x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+                    out = c.toDataURL('image/jpeg', 0.85);
+                }
                 if (!o.png && out.length > o.limit) out = draw(Math.round(o.max * 0.8)).toDataURL('image/jpeg', 0.55);   // heavy photo: smaller + lighter
                 cb(out.length > o.limit * 1.4 ? null : out);
             };
@@ -72,6 +82,18 @@ console.log("Wise Decision white-label-admin-patch.js — v1 loaded");
     var logoData = '', bgData = '', editing = null, rows = {};
     var IN = 'width:100%;padding:12px;border:1px solid #cbd5e1;border-radius:10px;font-size:16px;box-sizing:border-box;background:#fff;color:#0f172a;';
     var LB = 'display:block;font-size:11px;font-weight:800;color:#334155;margin:12px 0 5px;text-transform:uppercase;letter-spacing:.4px;';
+    var BG_HINT = 'A shop or product photo works well. It sits behind the login card.';
+
+    // empty the form, so nothing carries over to the next customer
+    function resetForm() {
+        logoData = ''; bgData = ''; editing = null;
+        ['wlb-name', 'wlb-id', 'wlb-logo', 'wlb-bg'].forEach(function (i) { if ($(i)) $(i).value = ''; });
+        if (!$('wlb-id')) return;
+        $('wlb-id').readOnly = false; $('wlb-id').removeAttribute('data-touched');
+        $('wlb-tag').value = 'Staff & Admin Login'; $('wlb-color').value = '#ea580c';
+        $('wlb-logo-note').textContent = ''; $('wlb-bg-note').textContent = BG_HINT;
+        $('wlb-bg-clear-row').style.display = 'none'; $('wlb-bg-clear').checked = false;
+    }
 
     window.wlbOpen = function () {
         var m = $('wlb-modal'); if (m) m.remove();
@@ -85,13 +107,13 @@ console.log("Wise Decision white-label-admin-patch.js — v1 loaded");
                 '<div style="font-size:12px;color:#64748b;margin-top:4px;">For a customer who does not want Wise Decision to show. He gets his own link.</div>' +
                 '<div style="background:#fff;border:1px solid #e8eef5;border-radius:14px;padding:2px 14px 14px;margin-top:10px;">' +
                     '<label style="' + LB + '">Business name</label><input id="wlb-name" style="' + IN + '" placeholder="e.g. YUM YUM NIG ENTERPRISES" oninput="wlbName()">' +
-                    '<label style="' + LB + '">Link id (letters and numbers)</label><input id="wlb-id" style="' + IN + '" placeholder="e.g. yumyum" autocapitalize="none" oninput="this.value=this.value.toLowerCase().replace(/[^a-z0-9_-]/g,\'\')">' +
+                    '<label style="' + LB + '">Link id (letters and numbers)</label><input id="wlb-id" style="' + IN + '" placeholder="e.g. yumyum" autocapitalize="none" oninput="this.setAttribute(\'data-touched\',\'1\');this.value=this.value.toLowerCase().replace(/[^a-z0-9_-]/g,\'\')">' +
                     '<label style="' + LB + '">Line under the name</label><input id="wlb-tag" style="' + IN + '" value="Staff & Admin Login">' +
                     '<div style="display:grid;grid-template-columns:90px 1fr;gap:12px;align-items:end;"><div><label style="' + LB + '">Colour</label><input id="wlb-color" type="color" value="#ea580c" style="width:100%;height:46px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;padding:3px;"></div>' +
                     '<div><label style="' + LB + '">Logo (optional)</label><input id="wlb-logo" type="file" accept="image/*" onchange="wlbLogo(this)" style="font-size:13px;width:100%;"></div></div>' +
                     '<div id="wlb-logo-note" style="font-size:11px;color:#64748b;margin-top:6px;"></div>' +
                     '<label style="' + LB + '">Background picture (optional)</label><input id="wlb-bg" type="file" accept="image/*" onchange="wlbBg(this)" style="font-size:13px;width:100%;">' +
-                    '<div id="wlb-bg-note" style="font-size:11px;color:#64748b;margin-top:6px;">A shop or product photo works well. It sits behind the login card.</div>' +
+                    '<div id="wlb-bg-note" style="font-size:11px;color:#64748b;margin-top:6px;">' + BG_HINT + '</div>' +
                     '<label id="wlb-bg-clear-row" style="display:none;font-size:13px;margin-top:8px;"><input id="wlb-bg-clear" type="checkbox" style="margin-right:6px;">Remove his current background picture</label>' +
                 '</div>' +
                 '<div id="wlb-msg" style="display:none;border:1px solid;border-radius:10px;padding:10px;font-size:13px;margin-top:12px;"></div>' +
@@ -118,7 +140,7 @@ console.log("Wise Decision white-label-admin-patch.js — v1 loaded");
 
     window.wlbBg = function (inp) {
         var f = inp.files && inp.files[0]; var note = $('wlb-bg-note');
-        if (!f) { bgData = ''; if (note) note.textContent = 'A shop or product photo works well. It sits behind the login card.'; return; }
+        if (!f) { bgData = ''; if (note) note.textContent = BG_HINT; return; }
         if (note) note.textContent = 'Preparing the picture…';
         readBg(f, function (d) {
             if (!d) { bgData = ''; if (note) note.textContent = 'That picture could not be used. Try a smaller or different one.'; return; }
@@ -131,6 +153,7 @@ console.log("Wise Decision white-label-admin-patch.js — v1 loaded");
         var id = cleanId($('wlb-id').value);
         if (!name) return msg('Type the business name.', true);
         if (!validId(id)) return msg('The link id needs 2 to 30 letters or numbers.', true);
+        if (!editing && rows[id]) return msg('That link id is taken. Tap Edit on it or choose another.', true);
         var color = $('wlb-color').value || '#ea580c';
         var rec = { name: name, tagline: ($('wlb-tag').value || '').trim() || 'Staff & Admin Login', logo: logoData || (rows[id] && rows[id].logo) || '', bg: (($('wlb-bg-clear') && $('wlb-bg-clear').checked) ? '' : (bgData || (rows[id] && rows[id].bg) || '')), color: color, color2: shade(color, -0.4), hide: HIDE, updatedAt: new Date().toISOString() };
         var btn = $('wlb-save'); btn.disabled = true; btn.textContent = 'Saving…';
@@ -145,9 +168,10 @@ console.log("Wise Decision white-label-admin-patch.js — v1 loaded");
                     '<button data-i="' + esc(id) + '" onclick="wlbShare(this.dataset.i)" style="padding:12px;border:1px solid #bbf7d0;border-radius:12px;background:#dcfce7;color:#166534;font-weight:800;cursor:pointer;">💬 WhatsApp</button></div>' +
                     '<div style="font-size:11px;color:#64748b;margin-top:8px;">Tip: do not open his link on your own phone, or your phone will show his branding too. (To undo: add ?brand=off to the link.)</div>' +
                 '</div>';
+            resetForm();
             loadList();
         }).catch(function (e) {
-            msg('Could not save: ' + (e && e.message ? e.message : e) + (/permission/i.test(String(e && e.message || e)) ? '  → The "brands" rule has not been added in Firebase yet (see the setup note).' : ''), true);
+            msg('Could not save: ' + (e && e.message ? e.message : e) + (/permission/i.test(String(e && e.message || e)) ? '  → Check the "brands" rule in Firebase (see the setup note).' : ''), true);
         }).then(function () { btn.disabled = false; btn.textContent = 'Save and get his link'; });
     };
 
@@ -163,18 +187,18 @@ console.log("Wise Decision white-label-admin-patch.js — v1 loaded");
     };
     window.wlbEdit = function (id) {
         var r = rows[id]; if (!r) return;
-        editing = id; logoData = ''; bgData = '';
+        resetForm(); editing = id;
         $('wlb-name').value = r.name || ''; $('wlb-id').value = id; $('wlb-id').setAttribute('data-touched', '1'); $('wlb-id').readOnly = true;
         $('wlb-tag').value = r.tagline || ''; $('wlb-color').value = /^#[0-9a-f]{6}$/i.test(r.color || '') ? r.color : '#ea580c';
         $('wlb-logo-note').textContent = r.logo ? 'Keeps his current logo unless you pick a new one.' : '';
-        $('wlb-bg-clear-row').style.display = r.bg ? 'block' : 'none'; if ($('wlb-bg-clear')) $('wlb-bg-clear').checked = false;
-        $('wlb-bg-note').textContent = r.bg ? 'He has a background picture. Pick a new one to replace it, or tick the box below to remove it.' : 'A shop or product photo works well. It sits behind the login card.';
+        $('wlb-bg-clear-row').style.display = r.bg ? 'block' : 'none';
+        $('wlb-bg-note').textContent = r.bg ? 'He has a background picture. Pick a new one to replace it, or tick the box below to remove it.' : BG_HINT;
         $('wlb-done').innerHTML = ''; msg('Editing ' + id + '. Tap Save when done.');
         $('wlb-name').scrollIntoView && $('wlb-name').scrollIntoView({ block: 'center' });
     };
     window.wlbDelete = function (id) {
         if (!confirm('Remove the branding for "' + id + '"?\n\nHis phone goes back to the normal Wise Decision screen. His store and data are not touched.')) return;
-        ref('brands/' + id).remove().then(function () { delete rows[id]; loadList(); msg('Removed.'); }).catch(function (e) { msg('Could not remove: ' + (e.message || e), true); });
+        ref('brands/' + id).remove().then(function () { delete rows[id]; if (editing === id) resetForm(); loadList(); msg('Removed.'); }).catch(function (e) { msg('Could not remove: ' + (e.message || e), true); });
     };
     function loadList() {
         var box = $('wlb-list'); if (!box) return;
