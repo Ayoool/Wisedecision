@@ -1,9 +1,9 @@
-// ==================== WISE DECISION WHITE-LABEL LOGIN (v2) ====================
+// ==================== WISE DECISION WHITE-LABEL LOGIN (v3) ====================
 // Gives ONE customer his own branded login screen. Nobody else is affected.
 //
 // The customer opens a link ending in  ?brand=<his-id>, for example
 //     https://ayoool.github.io/Wisedecision/app.html?brand=yumyum
-// His phone remembers it, so the home-screen icon and later visits stay branded. Everyone else opening the
+// His phone remembers it, so later visits stay branded. Everyone else opening the
 // normal link sees the normal Wise Decision screen. To switch a phone back to normal open  ?brand=off
 //
 // On a branded phone the login screen shows HIS business name (and logo), hides Register New Business /
@@ -12,28 +12,21 @@
 //
 // WHERE THE CUSTOMER'S DETAILS COME FROM
 //   1. Firebase  brands/<id>   <- you add customers from Super Admin (button "Brand a customer"); no code editing.
-//   2. The CLIENTS list below  <- backup that always works, even offline or before the Firebase rule is added.
+//   2. The CLIENTS list below  <- optional offline backup. A customer listed here stays branded even if you
+//                                 remove him in Super Admin, so keep it empty once he is saved in Firebase.
 // A customer can also have a BACKGROUND PICTURE behind the login card (field  bg  = a picture link or file name).
 // Details are kept on his phone after the first visit, so the next login screen is instant.
 //
-// HOME-SCREEN ICON: on a branded phone the page gets its own web-app manifest whose start address is
-// his branded link, so the saved icon opens HIS login screen (a home-screen app keeps separate storage and
-// otherwise would not know which customer it belongs to).
+// HOME-SCREEN ICON
+//   Android: the page gets its own web-app manifest whose start address is his branded link.
+//   iPhone:  the manifest is removed and ?brand=<id> is kept in the address, so the iPhone saves that address.
 //
 // LOAD THIS EARLY: in the <head> of app.html right after the style.css line, with NO "defer".
 
 (function () {
     'use strict';
 
-    var CLIENTS = {
-        'yumyum': {
-            name: 'YUM YUM NIG ENTERPRISES',
-            tagline: 'Staff & Admin Login',
-            logo: '',
-            color: '#ea580c',
-            color2: '#9a3412'
-        }
-    };
+    var CLIENTS = {};
     var DEFAULT_HIDE = ['register new business', 'order goods', 'renew or pay subscription'];
     var DB = 'https://wisedecision-24c4e-default-rtdb.firebaseio.com';
     var KEY = 'wd-brand';
@@ -69,6 +62,9 @@
     if (param === 'off') { lsDel(KEY); return; }
     var id = clean(param || lsGet(KEY));
     if (!id) return;                           // not a branded phone: do nothing at all
+
+    var isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) ||
+                (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
     var root = document.documentElement;
     var C = null, booted = false, version = 0, st = null;
@@ -171,6 +167,17 @@
     // ---------- home-screen app: start at his branded link ----------
     var manVer = -1, manUrl = null;
     function brandManifest() {
+        if (isIOS) {   // make the iPhone save the address on screen, including ?brand=
+            try {
+                document.querySelectorAll('link[rel="manifest"]').forEach(function (l) { l.parentNode.removeChild(l); });
+                var u = new URL(location.href);
+                if (u.searchParams.get('brand') !== id) {
+                    u.searchParams.set('brand', id);
+                    history.replaceState(history.state, '', u.href);
+                }
+            } catch (e) { /* ignore */ }
+            return;
+        }
         if (manVer === version) return;
         manVer = version;
         try {
@@ -211,8 +218,8 @@
         buildCss(); setMeta(); brandManifest();
         new MutationObserver(schedule).observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
         if (document.readyState !== 'loading') apply();
-        document.addEventListener('DOMContentLoaded', function () { setMeta(); apply(); });
-        window.addEventListener('load', function () { apply(); setTimeout(apply, 800); setTimeout(apply, 2500); });
+        document.addEventListener('DOMContentLoaded', function () { setMeta(); brandManifest(); apply(); });
+        window.addEventListener('load', function () { brandManifest(); apply(); setTimeout(apply, 800); setTimeout(function () { brandManifest(); apply(); }, 2500); });
     }
     function refresh(cfg) {                      // newer details arrived from Firebase
         C = full(cfg); version++;
@@ -251,7 +258,8 @@
         fetchCfg(function (ok, data) {
             root.classList.remove('wl-pending');
             if (data) { remember(data); C = full(data); boot(); apply(); }
-            else lsDel(KEY);                      // unknown link: stay completely normal
+            else if (ok) lsDel(KEY);              // unknown link: stay completely normal
+            else lsSet(KEY, id);                  // no signal or too slow: try again next time
         }, 9000);                                 // first visit: allow a slow connection time to fetch the picture
     }
 })();
