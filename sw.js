@@ -30,7 +30,7 @@ const PRECACHE = [
     './accountant-edit-patch.js', './plan-limit-patch.js', './dashboard-home-patch.js', './stock-alerts-patch.js',
     './settings-modern-patch.js', './business-health-payroll-patch.js', './directory-patch.js', './directory-admin-patch.js',
     './pos-staff-patch.js', './push-notify-patch.js', './google-signin-patch.js', './accountant-desk-patch.js', './business-extras-patch.js',
-    './shop-screens-patch.js', './superadmin-look-patch.js', './plan-features-patch.js','./superadmin-hub-patch.js',
+    './shop-screens-patch.js', './superadmin-look-patch.js', './plan-features-patch.js','./superadmin-hub-patch.js', './bluetooth-printer-patch.js', 
 ];
 
 // Files from other sites (saved as "opaque" copies; the app needs these to start)
