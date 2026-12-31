@@ -1,4 +1,4 @@
-// ==================== WISE DECISION PLAN FEATURE SWITCHES (v3) ====================
+// ==================== WISE DECISION PLAN FEATURE SWITCHES (v4) ====================
 // Load LAST. Saves choices in billingSettings/planFeatures/<planId>. Stores with no plan keep everything.
 (function () {
     // Keys starting x_ are buttons inside a screen, hidden with the selector in INSIDE
@@ -52,9 +52,9 @@
             });
         }
         document.querySelectorAll('[data-wdpfrow]').forEach(function (r) {
-            if (hidden.indexOf(r) === -1) { r.style.removeProperty('display'); r.removeAttribute('data-wdpfrow'); }
+            if (hidden.indexOf(r) === -1) { r.removeAttribute('data-wdpfrow'); }
         });
-        hidden.forEach(function (r) { r.style.setProperty('display', 'none', 'important'); r.setAttribute('data-wdpfrow', '1'); });
+        hidden.forEach(function (r) { r.setAttribute('data-wdpfrow', '1'); });
     }
 
     function paint() {
@@ -73,9 +73,10 @@
         document.querySelectorAll('#dashboard-main-wrapper button').forEach(function (b) {
             var words = b.textContent.toLowerCase();
             var hide = custom.some(function (n) { return words.indexOf(n.toLowerCase()) !== -1; }) && !/logout|subscription/.test(words);
-            if (hide) { b.style.setProperty('display', 'none', 'important'); b.dataset.wdpf = '1'; }
-            else if (b.dataset.wdpf) { b.style.removeProperty('display'); delete b.dataset.wdpf; }
+            if (hide) b.dataset.wdpf = '1';
+            else if (b.dataset.wdpf) delete b.dataset.wdpf;
         });
+        css += '[data-wdpfrow],[data-wdpf]{display:none!important}';
         if (style.textContent !== css) style.textContent = css;
     }
 
@@ -103,12 +104,9 @@
         } catch (e) { /* offline: keep the remembered choices */ }
     }
 
-    // Hide rows as soon as the More screen opens
-    var waiting = false;
+    // Runs before the screen is redrawn, so a re-added button is never seen
     new MutationObserver(function () {
-        if (waiting) return;
-        waiting = true;
-        setTimeout(function () { waiting = false; if (storeId()) paint(); }, 100);
+        if (storeId()) paint();
     }).observe(document.body, { childList: true, subtree: true });
 
     var open = window.switchView;
