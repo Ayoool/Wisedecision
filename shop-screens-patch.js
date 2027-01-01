@@ -133,7 +133,12 @@
         currentSaleUnit = upp(p) > 1 ? 'Piece' : 'Pack';
         onPosProductChange();
         $('#pos-qty').value = qty;
+        // move this product's lines to the end, so it shows at the top of the cart
+        currentCart = currentCart.filter(function (l) { return l.id !== id; })
+            .concat(currentCart.filter(function (l) { return l.id === id; }));
         addToCart();
+        var list = $('#wdx-cart');
+        if (list) list.parentNode.scrollTop = 0;
     }
 
     function drawGrid(force) {
@@ -157,11 +162,26 @@
         grid.innerHTML = ids.slice(0, 120).map(function (id) {
             var p = all[id];
             var price = upp(p) > 1 ? getPiecePrice(p, currentCustomerType) : wdcPackPrice(p, currentCustomerType);
-            return '<button class="wdx-card" data-add="' + escapeHtml(id) + '"' + (stockOf(p) <= 0 ? ' disabled' : '') + '>' +
+            return '<div><button class="wdx-card" style="width:100%" data-add="' + escapeHtml(id) + '"' + (stockOf(p) <= 0 ? ' disabled' : '') + '>' +
                 '<div class="wdx-pic" data-photo="' + escapeHtml(id) + '">' + escapeHtml(nameOf(p).charAt(0).toUpperCase()) + '</div>' +
-                '<div>' + escapeHtml(nameOf(p)) + '</div><strong>' + money(price) + '</strong><br>' + tag(p) + '</button>';
+                '<div>' + escapeHtml(nameOf(p)) + '</div><strong>' + money(price) + '</strong><br>' + tag(p) + '</button><div class="wdx-line wdx-cardqty" data-for="' + escapeHtml(id) + '"></div></div>';
         }).join('') || '<p>No products found.</p>';
+        cardQty();
         watchPhotos();
+    }
+
+    function cardQty() {
+        document.querySelectorAll('#workspace-content .wdx-cardqty').forEach(function (box) {
+            var i = currentCart.length - 1;
+            while (i >= 0 && currentCart[i].id !== box.dataset.for) i--;
+            box.style.display = i < 0 ? 'none' : '';
+            if (i < 0) { box.innerHTML = ''; return; }
+            var l = currentCart[i], u = getUnitLabels(items()[l.id] || l);
+            box.innerHTML = '<div style="text-align:center"><button data-step="' + i + '" data-by="-1" aria-label="Less">−</button> ' +
+                '<input type="number" data-qty="' + i + '" value="' + l.qty + '" aria-label="Quantity"> ' +
+                '<button data-step="' + i + '" data-by="1" aria-label="More">+</button><br><small>' +
+                escapeHtml(l.saleUnit === 'Piece' ? u.baseName : l.saleUnit === 'Pack' ? u.bulkName : l.saleUnit) + '</small></div>';
+        });
     }
 
     function setQty(i, qty) {
@@ -208,7 +228,8 @@
                 '<div class="wdx-row"><span><button data-step="' + i + '" data-by="-1">−</button> ' +
                 '<input type="number" data-qty="' + i + '" value="' + l.qty + '" aria-label="Quantity"> ' +
                 '<button data-step="' + i + '" data-by="1">+</button></span><strong>' + money(l.total) + '</strong></div></div>';
-        }).join('') || '<p style="color:#64748b">Tap a product to add it.</p>';
+        }).reverse().join('') || '<p style="color:#64748b">Tap a product to add it.</p>';
+        cardQty();
         var go = $('#wdx-go');
         if (go) go.textContent = 'View cart (' + currentCart.length + ')  ' +
             money(currentCart.reduce(function (s, l) { return s + l.total; }, 0));
@@ -326,23 +347,7 @@
                 Object.keys(inventoryCache[branch] || {}).forEach(function (k) { before[k] = true; });
                 job = { data: pending, editId: editId, branch: branch, before: before, name: id('inv-name').value.trim() };
             }
-            var pid = id('edit-product-id').value;
-            var br = pid ? (id('edit-product-branch').value || currentInventoryBranchFilter) : '';
-            var units = pid && id('inv-name').value.trim() && br !== 'all' ? {
-                baseUnitName: id('inv-base-unit-name').value.trim(),
-                bulkUnitName: id('inv-bulk-unit-name').value.trim()
-            } : null;
-            var result = save.apply(this, arguments);
-            if (units) {   // save the unit names directly, in case another patch drops them
-                firebase.database().ref('stores/' + currentStoreId + '/inventory/' + br + '/' + pid)
-                    .update(units)
-                    .then(function () {
-                        var p = (inventoryCache[br] || {})[pid];
-                        if (p) Object.assign(p, units);
-                    })
-                    .catch(function (e) { alert('Unit name not saved: ' + e.message); });
-            }
-            return result;
+            return save.apply(this, arguments);
         };
         after('openAddProductModal', function () { again = null; arrangeForm(); });
         after('editProduct', arrangeForm);
