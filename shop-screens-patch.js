@@ -162,26 +162,11 @@
         grid.innerHTML = ids.slice(0, 120).map(function (id) {
             var p = all[id];
             var price = upp(p) > 1 ? getPiecePrice(p, currentCustomerType) : wdcPackPrice(p, currentCustomerType);
-            return '<div><button class="wdx-card" style="width:100%" data-add="' + escapeHtml(id) + '"' + (stockOf(p) <= 0 ? ' disabled' : '') + '>' +
+            return '<button class="wdx-card" data-add="' + escapeHtml(id) + '"' + (stockOf(p) <= 0 ? ' disabled' : '') + '>' +
                 '<div class="wdx-pic" data-photo="' + escapeHtml(id) + '">' + escapeHtml(nameOf(p).charAt(0).toUpperCase()) + '</div>' +
-                '<div>' + escapeHtml(nameOf(p)) + '</div><strong>' + money(price) + '</strong><br>' + tag(p) + '</button><div class="wdx-line wdx-cardqty" data-for="' + escapeHtml(id) + '"></div></div>';
+                '<div>' + escapeHtml(nameOf(p)) + '</div><strong>' + money(price) + '</strong><br>' + tag(p) + '</button>';
         }).join('') || '<p>No products found.</p>';
-        cardQty();
         watchPhotos();
-    }
-
-    function cardQty() {
-        document.querySelectorAll('#workspace-content .wdx-cardqty').forEach(function (box) {
-            var i = currentCart.length - 1;
-            while (i >= 0 && currentCart[i].id !== box.dataset.for) i--;
-            box.style.display = i < 0 ? 'none' : '';
-            if (i < 0) { box.innerHTML = ''; return; }
-            var l = currentCart[i], u = getUnitLabels(items()[l.id] || l);
-            box.innerHTML = '<div style="text-align:center"><button data-step="' + i + '" data-by="-1" aria-label="Less">−</button> ' +
-                '<input type="number" data-qty="' + i + '" value="' + l.qty + '" aria-label="Quantity"> ' +
-                '<button data-step="' + i + '" data-by="1" aria-label="More">+</button><br><small>' +
-                escapeHtml(l.saleUnit === 'Piece' ? u.baseName : l.saleUnit === 'Pack' ? u.bulkName : l.saleUnit) + '</small></div>';
-        });
     }
 
     function setQty(i, qty) {
@@ -229,7 +214,6 @@
                 '<input type="number" data-qty="' + i + '" value="' + l.qty + '" aria-label="Quantity"> ' +
                 '<button data-step="' + i + '" data-by="1">+</button></span><strong>' + money(l.total) + '</strong></div></div>';
         }).reverse().join('') || '<p style="color:#64748b">Tap a product to add it.</p>';
-        cardQty();
         var go = $('#wdx-go');
         if (go) go.textContent = 'View cart (' + currentCart.length + ')  ' +
             money(currentCart.reduce(function (s, l) { return s + l.total; }, 0));
