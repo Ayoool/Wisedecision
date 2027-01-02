@@ -4,7 +4,7 @@
 //       scripts are saved, query strings (?v=, ?action=) are ignored when matching, and files from the script
 //       CDNs are saved as they are used.
 
-const CACHE = 'wd-shell-v300';
+const CACHE = 'wd-shell-v301';
 
 const PRECACHE = [
     './', './index.html', './app.html', './verify.html', './manifest.json', './login-bg.jpg',
@@ -31,6 +31,7 @@ const PRECACHE = [
     './settings-modern-patch.js', './business-health-payroll-patch.js', './directory-patch.js', './directory-admin-patch.js',
     './pos-staff-patch.js', './push-notify-patch.js', './google-signin-patch.js', './accountant-desk-patch.js', './business-extras-patch.js',
     './shop-screens-patch.js', './superadmin-look-patch.js', './plan-features-patch.js','./superadmin-hub-patch.js', './bluetooth-printer-patch.js', 
+    './stock-hold-patch.js',
 ];
 
 // Files from other sites (saved as "opaque" copies; the app needs these to start)
