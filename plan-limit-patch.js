@@ -1,12 +1,11 @@
-// ==================== WISE DECISION PLAN LIMIT PATCH (v3) ====================
+// ==================== WISE DECISION PLAN LIMIT PATCH (v4) ====================
 // Load LAST (defer), after payments-patch.js, bulk-product-patch.js and every other patch.
-//  * Blocks NEW products (Add Product, Bulk, Record Supply) and NEW staff at the plan limit and offers Upgrade.
+//  * Blocks NEW products (Add Product, Bulk, Record Supply, Receive Transfer) and NEW staff at the plan limit.
 //  * Stores can only stay on their plan or move up. The Super Admin can still change any plan.
-//  * The limit is read from billing/<store>/plan (only the Super Admin can write it), not from
-//    stores/<store>/planLimits (which store members are able to edit).
+//  * The limit comes from billing/<store>/plan. If no plan is recorded there, stores/<store>/planLimits is used.
 (function () {
     'use strict';
-    console.log('plan-limit-patch.js v3 loaded');
+    console.log('plan-limit-patch.js v4 loaded');
 
     function el(id) { return document.getElementById(id); }
     function num(n) { return Number(n) || 0; }
@@ -15,7 +14,7 @@
     }
 
     // ---------- Upgrade prompt ----------
-    function askUpgrade(plan, max, what, have, adding) {
+    function askUpgrade(what) {
         try { if (window.wdnavHide) wdnavHide(); } catch (e) {}
         var msg = 'You are at your limit. You can\u2019t add ' + (what === 'staff' ? 'another staff' : 'another product') +
             '.\nUpgrade your plan to add more.';
@@ -30,23 +29,21 @@
 
     // true = allowed to add `adding` new products or staff
     async function canAdd(kind, adding) {
-        var what = kind === 'staff' ? 'staff' : 'products';
         var key = kind === 'staff' ? 'maxStaff' : 'maxProducts';
         var sid = currentStoreId;
         if (!sid || sid === 'SUPER_ADMIN' || adding < 1) return true;
         try {
             var planId = await read('billing/' + sid + '/plan');
-            if (!planId) return true;                               // no plan = no limit
-            var plan = await read('billingSettings/plans/' + planId);
-            if (!plan) return true;
-            wdnLimits = wdpLimitsOf(planId, plan);                  // so the older check uses the new plan too
-            var max = num(plan[key]);
-            if (max <= 0) return true;                              // unlimited
+            var plan = planId ? await read('billingSettings/plans/' + planId) : null;
+            if (plan) wdnLimits = wdpLimitsOf(planId, plan);         // so the older check uses the new plan too
+            else plan = await read('stores/' + sid + '/planLimits');
+            var max = plan ? num(plan[key]) : 0;
+            if (max <= 0) return true;                               // no plan, or unlimited
             var have = kind === 'staff'
                 ? Object.keys((await read('stores/' + sid + '/staff')) || {}).length
                 : await wdpTimeout(wdnCountProducts(sid), 20000);
             if (have + adding <= max) return true;
-            askUpgrade(plan, max, what, have, adding);
+            askUpgrade(kind);
             return false;
         } catch (e) {
             console.warn('plan check failed', e);
@@ -64,7 +61,10 @@
             if (busy) return;
             busy = true;
             try {
-                if (await canAdd(kind, await countNew())) return await prev.apply(this, arguments);
+                var adding;
+                try { adding = await countNew.apply(null, arguments); }
+                catch (e) { alert('Could not check your plan limit. Check your internet connection and try again.'); return; }
+                if (await canAdd(kind, adding)) return await prev.apply(this, arguments);
             } finally { busy = false; }
         };
         w.__wdl = true;
@@ -72,16 +72,28 @@
         window[name] = w;
     }
 
-    async function newFromSupply() {
-        var sel = el('supply-branch-select');
-        var items = (await read('stores/' + currentStoreId + '/inventory/' + (sel ? sel.value : currentBranch))) || {};
+    // how many of these names do not exist yet in the branch
+    async function countMissing(branch, names) {
+        var items = (await read('stores/' + currentStoreId + '/inventory/' + branch)) || {};
         var seen = {}, count = 0;
         Object.keys(items).forEach(function (k) { seen[String(items[k].name || items[k].productName || '').toLowerCase().trim()] = true; });
-        document.querySelectorAll('#supply-items-container .supply-item-name').forEach(function (i) {
-            var n = i.value.toLowerCase().trim();
+        names.forEach(function (name) {
+            var n = String(name || '').toLowerCase().trim();
             if (n && !seen[n]) { seen[n] = true; count++; }
         });
         return count;
+    }
+
+    function newFromSupply() {
+        var sel = el('supply-branch-select');
+        return countMissing(sel ? sel.value : currentBranch,
+            Array.prototype.map.call(document.querySelectorAll('#supply-items-container .supply-item-name'), function (i) { return i.value; }));
+    }
+
+    async function newFromTransfer(transferId) {
+        var t = await read('stores/' + currentStoreId + '/transfers/' + transferId);
+        if (!t || t.status !== 'In Transit') return 0;
+        return countMissing(t.toBranch, (t.items || []).map(function (i) { return i.name; }));
     }
 
     // ---------- No downgrades ----------
@@ -125,6 +137,7 @@
     function install() {
         guard('saveProduct', 'products', function () { var e = el('edit-product-id'); return e && e.value ? 0 : 1; });
         guard('saveSupply', 'products', newFromSupply);
+        guard('confirmTransferReceipt', 'products', newFromTransfer);
         guard('addStaffMember', 'staff', function () { return 1; });
         guard('wdbpSave', 'products', function () {
             return Array.prototype.filter.call(document.querySelectorAll('#wdbp-rows .wdbp-name'), function (i) { return i.value.trim(); }).length;
